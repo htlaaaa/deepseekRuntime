@@ -1,0 +1,17 @@
+# Docker build context = project root (D:/trae/deepseekRuntime).
+# Only source is sent; the image rebuilds lib/ inside Linux.
+repo/.git
+repo/node_modules
+repo/**/node_modules
+repo/**/lib
+repo/**/dist
+repo/**/*.tsbuildinfo
+repo/**/coverage
+repo/**/.turbo
+repo/**/*.log
+runtime/data
+runtime/dsh-home
+runtime/.env
+deploy/state
+**/.DS_Store
+**/Thumbs.db

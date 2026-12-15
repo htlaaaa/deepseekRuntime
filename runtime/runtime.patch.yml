@@ -1,0 +1,92 @@
+# deepseekRuntime — profile patch layered over the shipped `sdk` profile.
+#
+# It keeps the base agent tree (tools, skills, sandbox, approval, MCP resources,
+# persistence, compaction) and only changes what a multi-tenant web runtime needs:
+#   * route the model at an OpenAI-compatible relay (中转站) instead of the
+#     deepseek-official API,
+#   * never ask for approval (no human is watching),
+#   * keep every user's session log in its own directory (DSH_SESSION_ROOT),
+#   * add MCP servers from environment variables.
+
+# ---- Model: OpenAI-compatible relay -----------------------------------------
+# Provider route name is `relay`; the bridge initializes each SDK session with
+# RUNTIME_PROVIDER=relay and RUNTIME_MODEL=<LLM_MODEL>.
+- id: llm-pi-ai
+  config:
+    providers:
+      relay:
+        displayName: Relay
+        api: openai-completions
+        apiKeyEnv: LLM_API_KEY
+        baseURL: !!js (process.env.LLM_BASE_URL || 'https://api.deepseek.com/v1')
+        models:
+          - id: !!js (process.env.LLM_MODEL || 'deepseek-chat')
+            name: Relay
+            contextWindow: !!js Number(process.env.LLM_CONTEXT_WINDOW ?? 128000)
+            maxTokens: !!js Number(process.env.LLM_MAX_OUTPUT ?? 8192)
+        # Some relay gateways end the SSE stream without the terminal
+        # finish_reason chunk; pi-ai then reports a transport error and retries
+        # forever. Declaring supportsFinishReason:false makes pi-ai synthesize
+        # `stop`/`toolUse` from the received content instead of failing.
+        compat: !!js "({ supportsFinishReason: false, ...(process.env.LLM_THINKING_FORMAT ? { thinkingFormat: process.env.LLM_THINKING_FORMAT } : {}) })"
+
+# The deepseek-official adapter is not used with a relay; disable it so a
+# missing DEEPSEEK_API_KEY cannot fail a request.
+- id: llm-deepseek
+  disabled: true
+
+- id: llm-deepseek-account
+  disabled: true
+
+# Sessions created without an explicit route fall back to the relay.
+- id: agent-default-model
+  config:
+    provider: relay
+    model: !!js process.env.LLM_MODEL ?? 'deepseek-chat'
+
+# ---- Unattended operation ---------------------------------------------------
+# `never` rejects sandbox escalation instead of waiting for a human. The
+# workspace-write fence from the base bundle still applies.
+- id: approval
+  config:
+    policy: never
+
+# ---- Per-user session storage ----------------------------------------------
+# The bridge starts one runtime process per end user and sets DSH_SESSION_ROOT
+# to that user's private directory. The default stays inside DSH_HOME.
+- id: session-persistence-jsonl
+  config:
+    root: !!js process.env.DSH_SESSION_ROOT ?? dshHomePath('sessions')
+
+# ---- Skills ----------------------------------------------------------------
+# $DSH_HOME/skills and <workspace>/.dsh/skills are always scanned. Add extra
+# shared skill roots with DSH_SKILL_DIRS as a JSON array of absolute paths,
+# e.g. '["D:/trae/deepseekRuntime/runtime/shared-skills"]'.
+- id: skill-filesystem
+  config:
+    customSkillDirs: !!js "process.env.DSH_SKILL_DIRS ? JSON.parse(process.env.DSH_SKILL_DIRS) : []"
+
+# ---- MCP servers ------------------------------------------------------------
+# Each entry is enabled by setting its environment variables on the runtime
+# process. Because the bridge owns a per-user process environment, the same
+# variables can later carry per-user tokens.
+- insert:
+    - id: mcp-stdio
+      name: '@deepseek-ai/dsh-mcp-client'
+      disabled: !!js '!process.env.MCP_STDIO_COMMAND'
+      config:
+        serverName: !!js process.env.MCP_STDIO_NAME ?? 'stdio'
+        transport: stdio
+        command: !!js process.env.MCP_STDIO_COMMAND
+        args: !!js "process.env.MCP_STDIO_ARGS ? JSON.parse(process.env.MCP_STDIO_ARGS) : []"
+        env: !!js "process.env.MCP_STDIO_ENV ? JSON.parse(process.env.MCP_STDIO_ENV) : {}"
+        cwd: !!js process.env.DSH_CWD ?? process.cwd()
+
+    - id: mcp-http
+      name: '@deepseek-ai/dsh-mcp-client'
+      disabled: !!js '!process.env.MCP_HTTP_URL'
+      config:
+        serverName: !!js process.env.MCP_HTTP_NAME ?? 'http'
+        transport: streamable-http
+        url: !!js process.env.MCP_HTTP_URL
+        headers: !!js "process.env.MCP_HTTP_HEADERS ? JSON.parse(process.env.MCP_HTTP_HEADERS) : {}"

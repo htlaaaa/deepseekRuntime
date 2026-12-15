@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Agent Runtime · 本地控制台</title>
+<style>
+  :root {
+    --bg: #f5f5f7;
+    --card: #ffffff;
+    --line: rgba(0, 0, 0, 0.08);
+    --text: #1d1d1f;
+    --muted: #6e6e73;
+    --accent: #0071e3;
+    --accent-soft: rgba(0, 113, 227, 0.1);
+    --danger: #d70015;
+    --warn: #b25000;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .app {
+    height: 100%;
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 20px 20px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+  .brand .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #c7c7cc; transition: background .2s;
+  }
+  .brand .dot.ok { background: #30d158; }
+  .brand .dot.bad { background: var(--danger); }
+  .brand .ver { color: var(--muted); font-size: 12px; }
+  .ctx { color: var(--muted); font-size: 12px; text-align: right; }
+  .ctx code { font-size: 11px; background: rgba(0,0,0,.05); padding: 1px 5px; border-radius: 5px; }
+  .toolbar {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 10px 12px;
+  }
+  .toolbar label { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+  select, textarea, button { font: inherit; color: inherit; }
+  select {
+    appearance: none; background: #fff; border: 1px solid var(--line);
+    border-radius: 999px; padding: 6px 12px; font-size: 13px; max-width: 240px;
+  }
+  button {
+    border: none; border-radius: 999px; padding: 7px 14px;
+    background: transparent; cursor: pointer; transition: opacity .15s, background .15s;
+    font-size: 13px; white-space: nowrap;
+  }
+  button.ghost { border: 1px solid var(--line); background: #fff; }
+  button.ghost:hover { background: rgba(0, 0, 0, 0.03); }
+  button.primary { background: var(--accent); color: #fff; }
+  button.primary:disabled { opacity: .4; cursor: default; }
+  button:disabled { opacity: .4; cursor: default; }
+  main {
+    flex: 1; min-height: 0; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 10px;
+    padding: 6px 2px 12px;
+  }
+  .row { display: flex; }
+  .row.user { justify-content: flex-end; }
+  .bubble {
+    max-width: 76%; padding: 10px 14px; border-radius: 16px;
+    background: var(--card); border: 1px solid var(--line);
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .row.user .bubble {
+    background: var(--accent); color: #fff; border-color: transparent;
+    border-bottom-right-radius: 6px;
+  }
+  .row.assistant .bubble { border-bottom-left-radius: 6px; }
+  .bubble.pending::after { content: "▍"; color: var(--muted); animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .chip {
+    align-self: flex-start; font-size: 12px; color: var(--muted);
+    background: rgba(0, 0, 0, 0.04); border-radius: 999px; padding: 3px 10px;
+    max-width: 92%; overflow-wrap: anywhere;
+  }
+  .chip.meta { color: var(--muted); }
+  .chip.warn { color: var(--warn); background: rgba(178, 80, 0, 0.08); }
+  .chip.error { color: var(--danger); background: rgba(215, 0, 21, 0.08); }
+  footer {
+    display: flex; align-items: flex-end; gap: 8px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 10px 12px;
+  }
+  textarea {
+    flex: 1; resize: none; border: none; outline: none; background: transparent;
+    min-height: 42px; max-height: 160px; padding: 8px 4px;
+  }
+  .hint { color: var(--muted); font-size: 12px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <span class="dot" id="healthDot"></span>
+      <strong>Agent Runtime</strong>
+      <span class="ver" id="version"></span>
+    </div>
+    <div class="ctx" id="ctx">初始化中…</div>
+  </header>
+
+  <section class="toolbar">
+    <label>Agent
+      <select id="agentSel"></select>
+    </label>
+    <button class="ghost" id="newAgentBtn">新建演示 Agent</button>
+    <label>会话
+      <select id="sessionSel"></select>
+    </label>
+    <button class="ghost" id="newSessionBtn">新建会话</button>
+    <button class="ghost" id="refreshBtn">刷新</button>
+  </section>
+
+  <main id="thread"></main>
+
+  <footer>
+    <textarea id="input" rows="1" placeholder="输入消息，Enter 发送，Shift+Enter 换行"></textarea>
+    <button class="ghost" id="cancelBtn" disabled>停止</button>
+    <button class="primary" id="sendBtn">发送</button>
+  </footer>
+  <div class="hint" id="hint">消息经 Runtime → Harness → mock relay 流式返回</div>
+</div>
+
+<!--RUNTIME_BOOTSTRAP-->
+
+<script>
+(() => {
+  const CFG = window.__RUNTIME__ || {}
+  const TOKEN = CFG.token || ''
+  const TENANT = CFG.tenantId || 'tn_default'
+  const APP = CFG.applicationId || 'app_default'
+  const PRINCIPAL = CFG.principalId || 'pr_default'
+
+  const state = {
+    agents: [],
+    sessions: [],
+    agentId: '',
+    sessionId: '',
+    runId: '',
+    streaming: false,
+  }
+
+  const $ = (id) => document.getElementById(id)
+  const thread = $('thread')
+  const agentSel = $('agentSel')
+  const sessionSel = $('sessionSel')
+  const input = $('input')
+  const sendBtn = $('sendBtn')
+  const cancelBtn = $('cancelBtn')
+
+  function authHeaders() {
+    const headers = { 'content-type': 'application/json' }
+    if (TOKEN) headers.authorization = 'Bearer ' + TOKEN
+    headers['x-tenant-id'] = TENANT
+    headers['x-application-id'] = APP
+    headers['x-principal-id'] = PRINCIPAL
+    return headers
+  }
+
+  async function api(path, { method = 'GET', body } = {}) {
+    const res = await fetch(path, {
+      method,
+      headers: authHeaders(),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    })
+    let json = null
+    try { json = await res.json() } catch {}
+    if (!res.ok) {
+      const err = json && json.error
+      throw new Error(err ? err.code + ': ' + err.message : 'HTTP ' + res.status)
+    }
+    return json
+  }
+
+  const scroll = () => { thread.scrollTop = thread.scrollHeight }
+
+  function bubble(role, text) {
+    const row = document.createElement('div')
+    row.className = 'row ' + role
+    const body = document.createElement('div')
+    body.className = 'bubble'
+    if (role === 'assistant') body.classList.add('pending')
+    body.textContent = text || ''
+    row.appendChild(body)
+    thread.appendChild(row)
+    scroll()
+    return body
+  }
+
+  function chip(text, kind) {
+    const node = document.createElement('div')
+    node.className = 'chip' + (kind ? ' ' + kind : '')
+    node.textContent = text
+    thread.appendChild(node)
+    scroll()
+    return node
+  }
+
+  function setStreaming(active) {
+    state.streaming = active
+    sendBtn.disabled = active
+    cancelBtn.disabled = !active || !state.runId
+    $('hint').textContent = active ? '执行中… 可点击「停止」取消当前 Run' : '消息经 Runtime → Harness → mock relay 流式返回'
+  }
+
+  function renderCtx() {
+    $('version').textContent = CFG.version ? 'v' + CFG.version : ''
+    $('ctx').innerHTML = '租户 <code>' + TENANT + '</code> · 应用 <code>' + APP +
+      '</code> · 用户 <code>' + PRINCIPAL + '</code> · ' + (TOKEN ? 'Bearer 已注入' : '未配置 token')
+  }
+
+  async function checkHealth() {
+    try {
+      const res = await fetch('/healthz')
+      const json = await res.json()
+      $('healthDot').className = 'dot ' + (json.ok ? 'ok' : 'bad')
+      if (json.engine) {
+        $('hint').textContent = 'engine=' + json.engine.engine + ' · workers=' + json.engine.active_workers +
+          '/' + json.engine.max_processes + ' · model 由平台默认配置注入'
+      }
+    } catch {
+      $('healthDot').className = 'dot bad'
+    }
+  }
+
+  function fillSelect(select, items, value, placeholder) {
+    select.innerHTML = ''
+    if (!items.length) {
+      const opt = document.createElement('option')
+      opt.value = ''
+      opt.textContent = placeholder
+      select.appendChild(opt)
+      select.disabled = true
+      return
+    }
+    select.disabled = false
+    for (const item of items) {
+      const opt = document.createElement('option')
+      opt.value = item.value
+      opt.textContent = item.label
+      if (item.value === value) opt.selected = true
+      select.appendChild(opt)
+    }
+  }
+
+  async function loadAgents(preferId) {
+    const data = await api('/v1/agents')
+    state.agents = (data.items || []).filter((item) => item.status === 'active')
+    const ids = state.agents.map((item) => item.id)
+    state.agentId = preferId && ids.includes(preferId) ? preferId : (ids[0] || '')
+    fillSelect(agentSel, state.agents.map((item) => ({
+      value: item.id,
+      label: item.name + ' · ' + item.id.slice(0, 12),
+    })), state.agentId, '暂无 Agent，点右侧按钮新建')
+    await loadSessions()
+  }
+
+  async function loadSessions(preferId) {
+    sessionSel.innerHTML = ''
+    if (!state.agentId) {
+      state.sessions = []
+      state.sessionId = ''
+      fillSelect(sessionSel, [], '', '先选择 Agent')
+      thread.innerHTML = ''
+      chip('还没有 Agent：点击「新建演示 Agent」即可开始对话。', 'meta')
+      return
+    }
+    const data = await api('/v1/sessions?agent_id=' + encodeURIComponent(state.agentId))
+    state.sessions = (data.items || []).filter((item) => item.status === 'active')
+    const ids = state.sessions.map((item) => item.session_id)
+    state.sessionId = preferId && ids.includes(preferId) ? preferId : (ids[0] || '')
+    fillSelect(sessionSel, state.sessions.map((item) => ({
+      value: item.session_id,
+      label: (item.title || '未命名会话') + ' · ' + item.session_id.slice(0, 10),
+    })), state.sessionId, '暂无会话，点「新建会话」')
+    if (state.sessionId) await loadHistory()
+    else {
+      thread.innerHTML = ''
+      chip('该 Agent 还没有会话：点击「新建会话」。', 'meta')
+    }
+  }
+
+  async function loadHistory() {
+    thread.innerHTML = ''
+    if (!state.sessionId) return
+    try {
+      const data = await api('/v1/sessions/' + state.sessionId + '/messages')
+      const messages = data.messages || []
+      if (!messages.length) {
+        chip('会话已就绪，发送第一条消息试试。', 'meta')
+        return
+      }
+      for (const message of messages) {
+        if (message.role === 'user') bubble('user', message.content || '')
+        else if (message.role === 'assistant') {
+          if (message.content) bubble('assistant', message.content).classList.remove('pending')
+        } else if (message.role === 'tool') {
+          chip('工具 ' + (message.name || '') + '：' + String(message.content || '').slice(0, 200), 'meta')
+        }
+      }
+    } catch (error) {
+      chip('读取历史失败：' + error.message, 'error')
+    }
+  }
+
+  async function createSession() {
+    if (!state.agentId) {
+      chip('请先选择一个 Agent。', 'warn')
+      return
+    }
+    try {
+      const session = await api('/v1/sessions', {
+        method: 'POST',
+        body: { agent_id: state.agentId, title: '浏览器会话' },
+      })
+      await loadSessions(session.session_id)
+      chip('已创建会话 ' + session.session_id + '（worker ' + (session.worker_id || '-') + '）', 'meta')
+    } catch (error) {
+      chip('创建会话失败：' + error.message, 'error')
+    }
+  }
+
+  async function createDemoAgent() {
+    $('newAgentBtn').disabled = true
+    try {
+      const profile = await api('/v1/agent-profiles', {
+        method: 'POST',
+        body: {
+          name: '演示助手 ' + new Date().toLocaleTimeString('zh-CN'),
+          description: '由浏览器控制台创建的演示配置',
+          config: { engine_type: 'harness', system_prompt: '你是本地演示助手，回答简洁。' },
+        },
+      })
+      const agent = await api('/v1/agents', {
+        method: 'POST',
+        body: { profile_id: profile.id, name: '浏览器 Agent' },
+      })
+      await loadAgents(agent.id)
+      await createSession()
+    } catch (error) {
+      chip('创建失败：' + error.message + '（若提示 model_ref，需要平台配置 LLM_* 默认模型）', 'error')
+    } finally {
+      $('newAgentBtn').disabled = false
+    }
+  }
+
+  function parseBlock(block) {
+    let data = ''
+    for (const line of block.split('\n')) {
+      if (line.startsWith('data:')) data += line.slice(5).trim()
+    }
+    if (!data) return null
+    try { return JSON.parse(data) } catch { return null }
+  }
+
+  function renderEvent(event, current) {
+    const data = event.data || {}
+    switch (event.type) {
+      case 'run.started':
+        chip('run ' + event.run_id + ' 开始 · ' + (data.model || ''), 'meta')
+        return current
+      case 'message.started':
+        return bubble('assistant', '')
+      case 'message.delta':
+        if (!current) current = bubble('assistant', '')
+        current.textContent += data.delta || ''
+        scroll()
+        return current
+      case 'message.completed': {
+        if (!current) current = bubble('assistant', '')
+        current.textContent = data.content || data.text || current.textContent
+        current.classList.remove('pending')
+        if (data.usage) {
+          chip('tokens ↑' + (data.usage.input_tokens || 0) + ' ↓' + (data.usage.output_tokens || 0), 'meta')
+        }
+        return current
+      }
+      case 'tool.started':
+        chip('工具 ' + (data.name || '') + ' 运行中…', 'meta')
+        return current
+      case 'tool.completed':
+        chip('工具完成' + (data.is_error ? '（失败）' : '') + '：' + String(data.content || '').slice(0, 200),
+          data.is_error ? 'warn' : 'meta')
+        return current
+      case 'skill.started':
+        chip('技能 ' + (data.skill_name || '') + ' 开始', 'meta')
+        return current
+      case 'skill.completed':
+        chip('技能完成', 'meta')
+        return current
+      case 'approval.required':
+        chip('等待审批', 'warn')
+        return current
+      case 'run.completed':
+        chip('完成', 'meta')
+        return current
+      case 'run.failed':
+        chip('失败：' + ((data.error && data.error.message) || '未知错误'), 'error')
+        return current
+      case 'run.cancelled':
+        chip('已取消', 'warn')
+        return current
+      default:
+        return current
+    }
+  }
+
+  async function send() {
+    if (state.streaming) return
+    const text = input.value.trim()
+    if (!text) return
+    if (!state.sessionId) {
+      chip('请先创建会话。', 'warn')
+      return
+    }
+    input.value = ''
+    bubble('user', text)
+    setStreaming(true)
+    let current = null
+    let terminal = false
+    try {
+      const res = await fetch('/v1/sessions/' + state.sessionId + '/messages', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify({ input: text, stream: true }),
+      })
+      if (!res.ok) {
+        const payload = await res.json().catch(() => null)
+        throw new Error(payload && payload.error ? payload.error.code + ': ' + payload.error.message : 'HTTP ' + res.status)
+      }
+      state.runId = res.headers.get('x-run-id') || ''
+      setStreaming(true)
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      while (true) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        let index
+        while ((index = buffer.indexOf('\n\n')) >= 0) {
+          const block = buffer.slice(0, index)
+          buffer = buffer.slice(index + 2)
+          const event = parseBlock(block)
+          if (!event) continue
+          if (event.type === 'run.completed' || event.type === 'run.failed' || event.type === 'run.cancelled') {
+            terminal = true
+          }
+          current = renderEvent(event, current)
+        }
+      }
+      if (!terminal) chip('流已结束但没有终态事件', 'warn')
+    } catch (error) {
+      chip('发送失败：' + error.message, 'error')
+    } finally {
+      setStreaming(false)
+      state.runId = ''
+      cancelBtn.disabled = true
+      loadSessions(state.sessionId).catch(() => {})
+    }
+  }
+
+  async function cancel() {
+    if (!state.runId) return
+    const runId = state.runId
+    try {
+      const result = await api('/v1/runs/' + runId + '/cancel', { method: 'POST' })
+      chip('已请求取消 ' + runId + '（状态 ' + (result.run ? result.run.status : '-') + '）', 'warn')
+    } catch (error) {
+      chip('取消失败：' + error.message, 'error')
+    }
+  }
+
+  agentSel.addEventListener('change', () => {
+    state.agentId = agentSel.value
+    state.sessionId = ''
+    loadSessions().catch((error) => chip('加载会话失败：' + error.message, 'error'))
+  })
+  sessionSel.addEventListener('change', () => {
+    state.sessionId = sessionSel.value
+    loadHistory()
+  })
+  $('newAgentBtn').addEventListener('click', createDemoAgent)
+  $('newSessionBtn').addEventListener('click', createSession)
+  $('refreshBtn').addEventListener('click', () => {
+    loadAgents(state.agentId).catch((error) => chip('刷新失败：' + error.message, 'error'))
+  })
+  sendBtn.addEventListener('click', send)
+  cancelBtn.addEventListener('click', cancel)
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault()
+      send()
+    }
+  })
+  input.addEventListener('input', () => {
+    input.style.height = 'auto'
+    input.style.height = Math.min(160, input.scrollHeight) + 'px'
+  })
+
+  renderCtx()
+  checkHealth()
+  loadAgents().catch((error) => chip('初始化失败：' + error.message, 'error'))
+})()
+</script>
+</body>
+</html>

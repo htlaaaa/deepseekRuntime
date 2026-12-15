@@ -1,0 +1,66 @@
+name: dsrt
+
+# DeepSeek Harness runtime, containerized to mirror the local OpenSandbox
+# stack (ria-runtime + sandbox containers):
+#
+#   dsrt-runtime  ~ ria-runtime       gateway on 8787, holds docker.sock
+#   dsrt-engine-* ~ sandbox-<uuid>    one container per user, spawned by the
+#                                     gateway through engine/docker-bin.mjs
+#   dsrt-sandbox  ~ (opensandbox net) engines' only network; no docker.sock
+#
+# This file runs the VERIFIED host-checkout mode: a stock node image plus the
+# already-built repo mounted read-only. deploy/Dockerfile bakes the same layout
+# into dsrt:local for hosts where a full image build is preferable.
+#
+# Set DSRT_DATA / DSRT_DSH_HOME / DSRT_PROJECT / DSRT_RUNTIME in deploy/.env to
+# ABSOLUTE HOST paths (the daemon bind-mounts them into engine containers).
+
+services:
+  dsrt-runtime:
+    image: node:24-bookworm-slim
+    container_name: dsrt-runtime
+    restart: unless-stopped
+    # The stock image has no docker CLI; install the static one at boot.
+    command:
+      - sh
+      - -c
+      - install -m 755 /opt/docker-cli /usr/local/bin/docker && exec node /app/runtime/server.mjs
+    ports:
+      - "8787:8787"
+    environment:
+      RUNTIME_BIND: 0.0.0.0
+      RUNTIME_ENGINE: docker
+      RUNTIME_ENGINE_IMAGE: node:24-bookworm-slim
+      RUNTIME_ENGINE_NETWORK: dsrt-sandbox
+      RUNTIME_ENGINE_MEMORY: ${RUNTIME_ENGINE_MEMORY:-1g}
+      RUNTIME_HOST_DATA: ${DSRT_DATA:?set DSRT_DATA to an absolute host path in deploy/.env}
+      RUNTIME_HOST_DSH_HOME: ${DSRT_DSH_HOME:?set DSRT_DSH_HOME to an absolute host path in deploy/.env}
+      RUNTIME_HOST_PROJECT: ${DSRT_PROJECT:?set DSRT_PROJECT to the built repo path in deploy/.env}
+      RUNTIME_HOST_RUNTIME: ${DSRT_RUNTIME:?set DSRT_RUNTIME to the runtime dir in deploy/.env}
+      RUNTIME_TOKEN: ${RUNTIME_TOKEN:-}
+      # Optional server-level default relay; the web page's per-user llm wins.
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+    volumes:
+      # The gateway spawns sibling engine containers on this same daemon.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./vendor/docker-cli:/opt/docker-cli:ro
+      - ${DSRT_PROJECT}:/app/repo:ro
+      - ${DSRT_RUNTIME}:/app/runtime
+      # Nested binds: the gateway writes state here, and the same host dirs are
+      # what docker-bin translates into per-user engine mounts.
+      - ${DSRT_DATA}:/app/runtime/data
+      - ${DSRT_DSH_HOME}:/app/runtime/dsh-home
+    networks:
+      - dsrt-control
+      - dsrt-sandbox
+
+networks:
+  dsrt-control:
+    name: dsrt-control
+  # Engine containers attach here only; they get no docker.sock and no other
+  # user's data. Egress is open like the reference egress sidecar's default
+  # ({defaultAction: allow}); tighten with an allowlist proxy when needed.
+  dsrt-sandbox:
+    name: dsrt-sandbox

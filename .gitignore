@@ -1,0 +1,39 @@
+# ===== 上游克隆（第三方仓库，不纳入本仓库）=====
+/repo/
+/librechat/
+
+# ===== 依赖 =====
+node_modules/
+**/node_modules/
+
+# ===== 运行时数据与测试产物 =====
+runtime/data/
+runtime/platform/data/
+runtime/dsh-home/
+deploy/state/
+deploy/vendor/
+**/runtime.db
+**/runtime.db-shm
+**/runtime.db-wal
+**/secret.key
+*.log
+**/requests-a.jsonl
+**/requests-quirk.jsonl
+**/mock-requests.jsonl
+
+# ===== 环境变量与密钥 =====
+.env
+**/.env
+!**/.env.example
+
+# ===== IDE / 系统 =====
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# ===== 临时文件 =====
+*.tmp
+*.bak
+tmp/
+temp/

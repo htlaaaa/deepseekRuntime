@@ -1,0 +1,292 @@
+import http from 'node:http'
+import path from 'node:path'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { loadConfig } from './config.mjs'
+import { openDatabase } from './store/db.mjs'
+import { ControlStore } from './store/store.mjs'
+import { CredentialCipher } from './lib/crypto.mjs'
+import { errorBody, PlatformError } from './lib/errors.mjs'
+import { readJsonBody, sendJson, openSse } from './lib/http.mjs'
+import { nowIso } from './lib/ids.mjs'
+import { authenticate } from './control/auth.mjs'
+import {
+  CredentialManager,
+  ModelManager,
+  SkillManager,
+  McpManager,
+  WorkspaceManager,
+  SandboxManager,
+} from './control/resources.mjs'
+import { ProfileManager, AgentManager } from './control/agents.mjs'
+import { WorkerManager } from './control/workers.mjs'
+import { EventManager, RuntimeService } from './control/runtime.mjs'
+import { HarnessAdapter } from './engine/harness-adapter.mjs'
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+
+/**
+ * Local web console served at `/`. The page shares the origin with /v1, so the
+ * platform token and tenant context are baked in at startup. This is a
+ * developer convenience: do not expose the port publicly with a token injected.
+ */
+function loadConsole(config) {
+  const template = readFileSync(path.join(HERE, 'web', 'index.html'), 'utf8')
+  const bootstrap = {
+    service: config.serviceName,
+    version: config.version,
+    token: config.token,
+    tenantId: config.uiTenantId,
+    applicationId: config.uiApplicationId,
+    principalId: config.uiPrincipalId,
+  }
+  const json = JSON.stringify(bootstrap).replace(/</g, '\\u003c')
+  return template.replace('<!--RUNTIME_BOOTSTRAP-->', `<script>window.__RUNTIME__=${json}</script>`)
+}
+
+export async function createPlatform(config = loadConfig()) {
+  const log = (...args) => console.error('[platform]', ...args)
+  const db = openDatabase(config.dbFile)
+  const store = new ControlStore(db)
+  const cipher = new CredentialCipher({ dataDir: config.dataDir, key: config.encryptionKey })
+  const credentials = new CredentialManager({ store, cipher, config })
+  const models = new ModelManager({ store, credentials, config })
+  const skills = new SkillManager({ store })
+  const mcp = new McpManager({ store, credentials })
+  const workspaces = new WorkspaceManager({ store, config })
+  const sandboxes = new SandboxManager({ store })
+  const workers = new WorkerManager({ store, config })
+  const adapter = new HarnessAdapter({ config, store, credentials, workers, log })
+  await adapter.initialize()
+  const profiles = new ProfileManager({ store, config, skills })
+  const agents = new AgentManager({ store, config, profiles, skills, workspaces, adapter })
+  const events = new EventManager({ store })
+  const service = new RuntimeService({ store, config, profiles, agents, workspaces, adapter, workers, events, log })
+  const interrupted = store.failInterruptedRuns(nowIso())
+  if (interrupted) log(`marked ${interrupted} interrupted run(s) as FAILED`)
+
+  const resources = { credentials, models, skills, mcp, workspaces, sandboxes }
+
+  let consoleHtml = ''
+  try {
+    consoleHtml = loadConsole(config)
+  } catch (error) {
+    log(`web console unavailable: ${error?.message ?? error}`)
+  }
+
+  async function route(req, res) {
+    const url = new URL(req.url || '/', 'http://runtime.local')
+    const pathname = url.pathname.replace(/\/+$/, '') || '/'
+    const method = req.method || 'GET'
+
+    if ((pathname === '/' || pathname === '/index.html') && method === 'GET') {
+      if (!consoleHtml) throw new PlatformError('UI_UNAVAILABLE', 'web console is not available', 404)
+      res.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+        'content-length': Buffer.byteLength(consoleHtml),
+      })
+      return res.end(consoleHtml)
+    }
+    if (pathname === '/favicon.ico') {
+      res.writeHead(204)
+      return res.end()
+    }
+    if (pathname === '/healthz' && method === 'GET') {
+      return sendJson(res, 200, await service.health())
+    }
+    if (!pathname.startsWith('/v1')) {
+      throw new PlatformError('NOT_FOUND', 'route not found', 404)
+    }
+    const ctx = authenticate(req, { config, store })
+    const parts = pathname.split('/').filter(Boolean).slice(1)
+    if (!parts.length) throw new PlatformError('NOT_FOUND', 'route not found', 404)
+    const [collection, id, sub, subId] = parts
+    const body = ['POST', 'PUT', 'PATCH'].includes(method) ? await readJsonBody(req) : {}
+
+    if (collection === 'credentials') {
+      if (!id) {
+        if (method === 'GET') return sendJson(res, 200, { items: credentials.list(ctx) })
+        if (method === 'POST') return sendJson(res, 201, credentials.create(ctx, body))
+      } else if (!sub) {
+        if (method === 'GET') return sendJson(res, 200, credentials.get(ctx, id))
+        if (method === 'DELETE') return sendJson(res, 200, credentials.delete(ctx, id))
+      }
+    }
+    if (collection === 'models') {
+      if (!id) {
+        if (method === 'GET') return sendJson(res, 200, { items: models.list(ctx) })
+        if (method === 'POST') return sendJson(res, 201, models.create(ctx, body))
+      } else if (!sub) {
+        if (method === 'GET') return sendJson(res, 200, models.get(ctx, id))
+        if (method === 'DELETE') return sendJson(res, 200, models.delete(ctx, id))
+      }
+    }
+    if (collection === 'skills') {
+      if (!id) {
+        if (method === 'GET') return sendJson(res, 200, { items: skills.list(ctx) })
+        if (method === 'POST') return sendJson(res, 201, await skills.register(ctx, body))
+      } else if (!sub) {
+        if (method === 'GET') return sendJson(res, 200, skills.get(ctx, id))
+        if (method === 'DELETE') return sendJson(res, 200, skills.delete(ctx, id))
+      }
+    }
+    if (collection === 'mcp-servers') {
+      if (!id) {
+        if (method === 'GET') return sendJson(res, 200, { items: mcp.list(ctx) })
+        if (method === 'POST') return sendJson(res, 201, mcp.create(ctx, body))
+      } else if (!sub) {
+        if (method === 'GET') return sendJson(res, 200, mcp.get(ctx, id))
+        if (method === 'DELETE') return sendJson(res, 200, mcp.delete(ctx, id))
+      }
+    }
+    if (collection === 'agent-profiles') {
+      if (!id) {
+        if (method === 'GET') return sendJson(res, 200, { items: profiles.list(ctx) })
+        if (method === 'POST') return sendJson(res, 201, await profiles.create(ctx, body))
+      } else if (!sub) {
+        if (method === 'GET') return sendJson(res, 200, profiles.get(ctx, id))
+        if (method === 'PUT') return sendJson(res, 200, await profiles.update(ctx, id, body))
+        if (method === 'DELETE') return sendJson(res, 200, profiles.delete(ctx, id))
+      } else if (sub === 'versions' && subId && method === 'GET') {
+        return sendJson(res, 200, profiles.getVersion(ctx, id, subId))
+      }
+    }
+    if (collection === 'agents') {
+      if (!id) {
+        if (method === 'GET') return sendJson(res, 200, { items: agents.list(ctx) })
+        if (method === 'POST') return sendJson(res, 201, await agents.create(ctx, body))
+      } else if (!sub) {
+        if (method === 'GET') return sendJson(res, 200, agents.get(ctx, id))
+        if (method === 'DELETE') return sendJson(res, 200, await service.deleteAgent(ctx, id))
+      }
+    }
+    if (collection === 'sessions') {
+      if (!id) {
+        if (method === 'GET') {
+          return sendJson(res, 200, { items: service.listSessions(ctx, { agent_id: url.searchParams.get('agent_id') || undefined }) })
+        }
+        if (method === 'POST') return sendJson(res, 201, await service.createSession(ctx, body))
+      } else if (!sub) {
+        if (method === 'GET') return sendJson(res, 200, service.getSession(ctx, id))
+        if (method === 'DELETE') return sendJson(res, 200, await service.deleteSession(ctx, id))
+      } else if (sub === 'messages' && !subId) {
+        if (method === 'GET') return sendJson(res, 200, await service.listMessages(ctx, id))
+        if (method === 'POST') return handlePostMessage(req, res, ctx, id, body, url)
+      } else if (sub === 'cancel' && method === 'POST' && !subId) {
+        return sendJson(res, 200, await service.cancelSessionActiveRun(ctx, id))
+      } else if (sub === 'close' && method === 'POST' && !subId) {
+        return sendJson(res, 200, await service.closeSession(ctx, id))
+      } else if (sub === 'resume' && method === 'POST' && !subId) {
+        return sendJson(res, 200, await service.resumeSession(ctx, id))
+      }
+    }
+    if (collection === 'runs') {
+      if (id && !sub && method === 'GET') return sendJson(res, 200, service.getRun(ctx, id))
+      if (id && sub === 'events' && !subId && method === 'GET') {
+        const after = Number(url.searchParams.get('after_seq') || 0)
+        return sendJson(res, 200, { items: service.listRunEvents(ctx, id, after) })
+      }
+      if (id && sub === 'cancel' && method === 'POST') {
+        return sendJson(res, 200, await service.cancelRunById(ctx, id))
+      }
+    }
+    if (collection === 'workspaces') {
+      if (!id && method === 'GET') return sendJson(res, 200, { items: workspaces.list(ctx) })
+      if (id && !sub && method === 'GET') return sendJson(res, 200, workspaces.get(ctx, id))
+      if (id && !sub && method === 'DELETE') return sendJson(res, 200, await workspaces.delete(ctx, id))
+    }
+    if (collection === 'sandboxes' && method === 'GET' && !id) {
+      return sendJson(res, 200, { items: sandboxes.list(ctx) })
+    }
+    if (collection === 'workers') {
+      if (!id && method === 'GET') return sendJson(res, 200, { items: workers.list(ctx) })
+      if (id && !sub && method === 'GET') return sendJson(res, 200, workers.get(ctx, id))
+    }
+    if (collection === 'usage' && method === 'GET' && !id) {
+      const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit') || 100)))
+      return sendJson(res, 200, { items: store.listUsage(ctx.tenant_id, limit) })
+    }
+    throw new PlatformError('NOT_FOUND', 'route not found', 404)
+  }
+
+  function handlePostMessage(req, res, ctx, sessionId, body, url) {
+    const wantsStream = !(
+      body.stream === false
+      || url.searchParams.get('stream') === '0'
+      || url.searchParams.get('stream') === 'false'
+    )
+    // Validation and run creation happen before SSE headers so busy/closed/
+    // validation errors still return normal JSON HTTP errors.
+    return (async () => {
+      const { run_id, run, events, done } = await service.beginMessage(ctx, sessionId, body)
+      if (!wantsStream) {
+        const collected = []
+        for await (const event of events) collected.push(event)
+        const finalRun = await done
+        return sendJson(res, 200, {
+          run_id,
+          status: finalRun.status,
+          output: finalRun.output,
+          usage: finalRun.usage,
+          tool_calls: finalRun.tool_calls,
+          error: finalRun.error,
+          model: finalRun.model,
+          run: finalRun,
+          events: collected,
+        })
+      }
+      const sse = openSse(res, { 'x-run-id': run_id, 'x-session-id': sessionId })
+      try {
+        for await (const event of events) sse.write(event)
+      } catch (error) {
+        if (!res.writableEnded && !res.destroyed) {
+          res.write(`event: error\ndata: ${JSON.stringify(errorBody(error).body)}\n\n`)
+        }
+      } finally {
+        sse.close()
+      }
+    })()
+  }
+
+  const server = http.createServer((req, res) => {
+    route(req, res).catch((error) => {
+      const { status, body } = errorBody(error)
+      if (status >= 500) log(`request failed ${req.method} ${req.url}:`, error?.stack ?? error)
+      if (res.headersSent) {
+        if (!res.writableEnded) res.end()
+        return
+      }
+      sendJson(res, status, body)
+    })
+  })
+
+  async function close() {
+    await service.close()
+    try {
+      db.close()
+    } catch {}
+  }
+
+  return { server, service, config, store, resources, adapter, close }
+}
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))
+
+if (isMain) {
+  const config = loadConfig()
+  const platform = await createPlatform(config)
+  platform.server.listen(config.port, config.bind, () => {
+    console.error(`[platform] listening on http://${config.bind}:${config.port} (data=${config.dataDir})`)
+  })
+  const shutdown = async (signal) => {
+    console.error(`[platform] ${signal} received, shutting down`)
+    try {
+      await platform.close()
+    } finally {
+      process.exit(0)
+    }
+  }
+  process.on('SIGINT', () => { void shutdown('SIGINT') })
+  process.on('SIGTERM', () => { void shutdown('SIGTERM') })
+}

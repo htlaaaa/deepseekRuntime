@@ -1,0 +1,117 @@
+{
+  "stamp": "2026-12-15T02-52-32-128Z",
+  "node": "v24.21.0",
+  "dataDir": "D:\\trae\\deepseekRuntime\\runtime\\data\\e2e-2026-12-15T02-52-32-128Z",
+  "passed": 18,
+  "failed": 0,
+  "results": [
+    {
+      "name": "healthz reports an empty pool",
+      "ok": true,
+      "ms": 1,
+      "detail": "{\"ok\":true,\"provider\":\"relay\",\"model\":\"deepseek-chat\",\"engine\":\"local\",\"users\":0,\"maxProcesses\":4,\"uptimeMs\":6058}"
+    },
+    {
+      "name": "POST /v1/sessions creates an isolated session id",
+      "ok": true,
+      "ms": 8,
+      "detail": "u2bd806c97f0e00af-c716094f-45ff-4356-b260-ef44ee271c59"
+    },
+    {
+      "name": "GET /v1/sessions/:id reports idle + model",
+      "ok": true,
+      "ms": 3,
+      "detail": "{\"sessionId\":\"u2bd806c97f0e00af-c716094f-45ff-4356-b260-ef44ee271c59\",\"state\":\"idle\",\"loaded\":true,\"model\":\"e2e-a\"}"
+    },
+    {
+      "name": "non-stream message returns the model reply",
+      "ok": true,
+      "ms": 5638,
+      "detail": "REAL-OK model=e2e-a"
+    },
+    {
+      "name": "SSE stream emits turn events and a result",
+      "ok": true,
+      "ms": 46,
+      "detail": "8 session events, 46ms"
+    },
+    {
+      "name": "multi-turn context and skills reach the model",
+      "ok": true,
+      "ms": 3,
+      "detail": "roles=system,user,user,user,assistant,user"
+    },
+    {
+      "name": "agent executes a shell tool call",
+      "ok": true,
+      "ms": 830,
+      "detail": "TOOL-OK: e2e-tool-ran "
+    },
+    {
+      "name": "agent loads a shared skill via the skill tool",
+      "ok": true,
+      "ms": 82,
+      "detail": "TOOL-OK: <skill_content name=\"example-skill\"> <skill_resources> Base directory for this skill: D:\\trae\\deepseekRuntime\\r"
+    },
+    {
+      "name": "two users are isolated (403 on foreign sessions)",
+      "ok": true,
+      "ms": 5884,
+      "detail": "cross-user reads/writes 403; storage roots disjoint"
+    },
+    {
+      "name": "two users run concurrently",
+      "ok": true,
+      "ms": 8254,
+      "detail": "alice 8254ms, bob 94ms"
+    },
+    {
+      "name": "cancel interrupts an in-flight turn; session resumes after",
+      "ok": true,
+      "ms": 5636,
+      "detail": "cancelled at +248ms; resumed fine"
+    },
+    {
+      "name": "resume restores a retired session",
+      "ok": true,
+      "ms": 5078,
+      "detail": "process re-spawned and history resumed"
+    },
+    {
+      "name": "DELETE removes the session",
+      "ok": true,
+      "ms": 75,
+      "detail": "deleted; status now 404"
+    },
+    {
+      "name": "relay without finish_reason still completes",
+      "ok": true,
+      "ms": 5470,
+      "detail": "stream without finish_reason mapped to a completed turn"
+    },
+    {
+      "name": "upstream 401 surfaces as a run error, not an empty reply",
+      "ok": true,
+      "ms": 5674,
+      "detail": "502 / SSE error: 401: {\"code\":\"\",\"message\":\"Invalid token (mock)\",\"type\":\"new_api_error\"}"
+    },
+    {
+      "name": "web UI assets are served from runtime/web",
+      "ok": true,
+      "ms": 7,
+      "detail": "index + css + js + favicon; non-allowlisted path 404"
+    },
+    {
+      "name": "session list and history rebuild a persisted conversation",
+      "ok": true,
+      "ms": 8,
+      "detail": "1 session(s); 14 history items"
+    },
+    {
+      "name": "session history enforces ownership and 404s",
+      "ok": true,
+      "ms": 3,
+      "detail": "403 foreign / 400 malformed / 404 unknown"
+    }
+  ]
+}
