@@ -277,7 +277,8 @@
     await loadSessions()
   }
 
-  async function loadSessions(preferId) {
+  async function loadSessions(preferId, options = {}) {
+    const reloadHistory = options.history !== false
     sessionSel.innerHTML = ''
     if (!state.agentId) {
       state.sessions = []
@@ -295,8 +296,8 @@
       value: item.session_id,
       label: (item.title || '未命名会话') + ' · ' + item.session_id.slice(0, 10),
     })), state.sessionId, '暂无会话，点「新建会话」')
-    if (state.sessionId) await loadHistory()
-    else {
+    if (state.sessionId && reloadHistory) await loadHistory()
+    else if (!state.sessionId) {
       thread.innerHTML = ''
       chip('该 Agent 还没有会话：点击「新建会话」。', 'meta')
     }
@@ -478,7 +479,7 @@
       setStreaming(false)
       state.runId = ''
       cancelBtn.disabled = true
-      loadSessions(state.sessionId).catch(() => {})
+      loadSessions(state.sessionId, { history: false }).catch(() => {})
     }
   }
 
