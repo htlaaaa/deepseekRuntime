@@ -20,18 +20,32 @@ function validId(value, fallback, headerName) {
   return raw
 }
 
-export function authenticate(req, { config, store }) {
-  if (config.token) {
-    const auth = String(req.headers.authorization ?? '')
-    const match = /^Bearer\s+(.+)$/i.exec(auth)
-    if (!match || !safeEqual(match[1], config.token)) {
-      throw new PlatformError('UNAUTHORIZED', 'missing or invalid bearer token', 401)
+export function bearerToken(req) {
+  const match = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization ?? ''))
+  return match ? match[1].trim() : ''
+}
+
+export function authenticate(req, { config, store, users }) {
+  const token = bearerToken(req)
+
+  // 1) A real user session token wins: the tenant/principal come from the
+  //    server-side record, not from headers the browser could invent.
+  if (token && users) {
+    const resolved = users.resolveToken(token)
+    if (resolved) {
+      return { ...resolved.ctx, roles: [], permissions: [], user: resolved.user }
     }
-  } else if (req.headers.authorization) {
-    const auth = String(req.headers.authorization)
-    const match = /^Bearer\s+(.+)$/i.exec(auth)
-    if (!match) throw new PlatformError('UNAUTHORIZED', 'malformed Authorization header', 401)
   }
+
+  // 2) Platform service token (CLI, CI, admin) keeps the explicit headers.
+  if (config.token) {
+    if (!token || !safeEqual(token, config.token)) {
+      throw new PlatformError('UNAUTHORIZED', '未登录或登录已失效，请先用用户名密码登录', 401)
+    }
+  } else if (req.headers.authorization && !token) {
+    throw new PlatformError('UNAUTHORIZED', 'malformed Authorization header', 401)
+  }
+
   const tenantId = validId(req.headers['x-tenant-id'], 'tn_default', 'X-Tenant-Id')
   const applicationId = validId(req.headers['x-application-id'], 'app_default', 'X-Application-Id')
   const principalId = validId(
@@ -49,6 +63,7 @@ export function authenticate(req, { config, store }) {
     principal_id: principalId,
     roles: [],
     permissions: [],
+    via: 'platform',
   }
 }
 

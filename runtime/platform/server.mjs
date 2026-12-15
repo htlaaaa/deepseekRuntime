@@ -9,7 +9,7 @@ import { CredentialCipher } from './lib/crypto.mjs'
 import { errorBody, PlatformError } from './lib/errors.mjs'
 import { readJsonBody, readRawBody, sendJson, openSse } from './lib/http.mjs'
 import { nowIso } from './lib/ids.mjs'
-import { authenticate } from './control/auth.mjs'
+import { authenticate, bearerToken } from './control/auth.mjs'
 import {
   CredentialManager,
   ModelManager,
@@ -19,6 +19,7 @@ import {
   SandboxManager,
 } from './control/resources.mjs'
 import { ProfileManager, AgentManager } from './control/agents.mjs'
+import { UserManager } from './control/users.mjs'
 import { WorkerManager } from './control/workers.mjs'
 import { EventManager, RuntimeService } from './control/runtime.mjs'
 import { HarnessAdapter } from './engine/harness-adapter.mjs'
@@ -30,15 +31,15 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
  * platform token and tenant context are baked in at startup. This is a
  * developer convenience: do not expose the port publicly with a token injected.
  */
+function forceParam(url) {
+  return ['1', 'true', 'yes'].includes(String(url.searchParams.get('force') || '').toLowerCase())
+}
+
 function loadConsole(config) {
   const template = readFileSync(path.join(HERE, 'web', 'index.html'), 'utf8')
   const bootstrap = {
     service: config.serviceName,
     version: config.version,
-    token: config.token,
-    tenantId: config.uiTenantId,
-    applicationId: config.uiApplicationId,
-    principalId: config.uiPrincipalId,
   }
   const json = JSON.stringify(bootstrap).replace(/</g, '\\u003c')
   return template.replace('<!--RUNTIME_BOOTSTRAP-->', `<script>window.__RUNTIME__=${json}</script>`)
@@ -86,12 +87,35 @@ async function seedEnvModel({ store, credentials, models, config, log }) {
   }
 }
 
+/**
+ * First-run account. The console has no anonymous access, so a fresh database
+ * gets one admin account bound to the console tenant (which may already hold
+ * resources created before user accounts existed).
+ */
+function seedAdminUser({ store, users, config, log }) {
+  if (store.listUsers().length) return
+  const username = process.env.PLATFORM_ADMIN_USERNAME || 'admin'
+  const password = process.env.PLATFORM_ADMIN_PASSWORD || 'admin123'
+  users.create(
+    { via: 'platform', tenant_id: config.uiTenantId, application_id: config.uiApplicationId, principal_id: 'system' },
+    {
+      username,
+      password,
+      display_name: '管理员',
+      tenant_id: config.uiTenantId,
+      application_id: config.uiApplicationId,
+    },
+  )
+  log(`seeded console user "${username}" on tenant ${config.uiTenantId}; set PLATFORM_ADMIN_PASSWORD to change the default password`)
+}
+
 export async function createPlatform(config = loadConfig()) {
   const log = (...args) => console.error('[platform]', ...args)
   const db = openDatabase(config.dbFile)
   const store = new ControlStore(db)
   const cipher = new CredentialCipher({ dataDir: config.dataDir, key: config.encryptionKey })
   const credentials = new CredentialManager({ store, cipher, config })
+  const users = new UserManager({ store, config })
   const models = new ModelManager({ store, credentials, config })
   const skills = new SkillManager({ store, config })
   const mcp = new McpManager({ store, credentials })
@@ -105,6 +129,11 @@ export async function createPlatform(config = loadConfig()) {
   } catch (error) {
     log(`env model seeding skipped: ${error?.message ?? error}`)
   }
+  try {
+    seedAdminUser({ store, users, config, log })
+  } catch (error) {
+    log(`admin user seeding skipped: ${error?.message ?? error}`)
+  }
   const profiles = new ProfileManager({ store, config, skills })
   const agents = new AgentManager({ store, config, profiles, skills, workspaces, adapter })
   const events = new EventManager({ store })
@@ -112,7 +141,7 @@ export async function createPlatform(config = loadConfig()) {
   const interrupted = store.failInterruptedRuns(nowIso())
   if (interrupted) log(`marked ${interrupted} interrupted run(s) as FAILED`)
 
-  const resources = { credentials, models, skills, mcp, workspaces, sandboxes }
+  const resources = { credentials, users, models, skills, mcp, workspaces, sandboxes }
 
   let consoleHtml = ''
   try {
@@ -145,7 +174,10 @@ export async function createPlatform(config = loadConfig()) {
     if (!pathname.startsWith('/v1')) {
       throw new PlatformError('NOT_FOUND', 'route not found', 404)
     }
-    const ctx = authenticate(req, { config, store })
+    if (pathname === '/v1/auth/login' && method === 'POST') {
+      return sendJson(res, 200, users.login(await readJsonBody(req)))
+    }
+    const ctx = authenticate(req, { config, store, users })
     const parts = pathname.split('/').filter(Boolean).slice(1)
     if (!parts.length) throw new PlatformError('NOT_FOUND', 'route not found', 404)
     const [collection, id, sub, subId] = parts
@@ -153,22 +185,48 @@ export async function createPlatform(config = loadConfig()) {
     const rawUpload = collection === 'skills' && id === 'upload' && method === 'POST'
     const body = !rawUpload && ['POST', 'PUT', 'PATCH'].includes(method) ? await readJsonBody(req) : {}
 
+    if (collection === 'auth') {
+      if (id === 'me' && method === 'GET') {
+        return sendJson(res, 200, {
+          user: ctx.user ?? { id: ctx.principal_id, username: ctx.principal_id, display_name: ctx.principal_id },
+          context: { tenant_id: ctx.tenant_id, application_id: ctx.application_id, principal_id: ctx.principal_id },
+          via: ctx.via ?? 'platform',
+        })
+      }
+      if (id === 'logout' && method === 'POST') {
+        return sendJson(res, 200, users.logout(bearerToken(req)))
+      }
+    }
+    if (collection === 'users') {
+      if (!id) {
+        if (method === 'GET') return sendJson(res, 200, { items: users.list() })
+        if (method === 'POST') return sendJson(res, 201, users.create(ctx, body))
+      } else if (!sub && method === 'GET') {
+        return sendJson(res, 200, users.get(id))
+      }
+    }
+
     if (collection === 'credentials') {
       if (!id) {
         if (method === 'GET') return sendJson(res, 200, { items: credentials.list(ctx) })
         if (method === 'POST') return sendJson(res, 201, credentials.create(ctx, body))
       } else if (!sub) {
         if (method === 'GET') return sendJson(res, 200, credentials.get(ctx, id))
-        if (method === 'DELETE') return sendJson(res, 200, credentials.delete(ctx, id))
+        if (method === 'PATCH' || method === 'PUT') return sendJson(res, 200, credentials.update(ctx, id, body))
+        if (method === 'DELETE') return sendJson(res, 200, credentials.delete(ctx, id, { force: forceParam(url) }))
       }
     }
     if (collection === 'models') {
       if (!id) {
         if (method === 'GET') return sendJson(res, 200, { items: models.list(ctx) })
         if (method === 'POST') return sendJson(res, 201, models.create(ctx, body))
+      } else if (id === 'test' && !sub && method === 'POST') {
+        // Probe exactly what the console form currently holds; nothing is saved.
+        return sendJson(res, 200, await models.probeDraft(ctx, body))
       } else if (!sub) {
         if (method === 'GET') return sendJson(res, 200, models.get(ctx, id))
-        if (method === 'DELETE') return sendJson(res, 200, models.delete(ctx, id))
+        if (method === 'PATCH' || method === 'PUT') return sendJson(res, 200, models.update(ctx, id, body))
+        if (method === 'DELETE') return sendJson(res, 200, models.delete(ctx, id, { force: forceParam(url) }))
       } else if (sub === 'test' && method === 'POST') {
         return sendJson(res, 200, await models.test(ctx, id))
       }
@@ -188,7 +246,8 @@ export async function createPlatform(config = loadConfig()) {
         return sendJson(res, 201, created)
       } else if (!sub) {
         if (method === 'GET') return sendJson(res, 200, skills.get(ctx, id))
-        if (method === 'DELETE') return sendJson(res, 200, skills.delete(ctx, id))
+        if (method === 'PATCH' || method === 'PUT') return sendJson(res, 200, skills.update(ctx, id, body))
+        if (method === 'DELETE') return sendJson(res, 200, skills.delete(ctx, id, { force: forceParam(url) }))
       }
     }
     if (collection === 'mcp-servers') {
@@ -197,7 +256,8 @@ export async function createPlatform(config = loadConfig()) {
         if (method === 'POST') return sendJson(res, 201, mcp.create(ctx, body))
       } else if (!sub) {
         if (method === 'GET') return sendJson(res, 200, mcp.get(ctx, id))
-        if (method === 'DELETE') return sendJson(res, 200, mcp.delete(ctx, id))
+        if (method === 'PATCH' || method === 'PUT') return sendJson(res, 200, mcp.update(ctx, id, body))
+        if (method === 'DELETE') return sendJson(res, 200, mcp.delete(ctx, id, { force: forceParam(url) }))
       } else if (sub === 'discover' && method === 'POST') {
         return sendJson(res, 200, await mcp.discover(ctx, id))
       } else if (sub === 'tools' && method === 'PATCH') {

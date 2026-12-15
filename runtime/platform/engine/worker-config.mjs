@@ -56,13 +56,32 @@ export function materializeExecutionSpec({ spec, tenantId, credentials, config, 
   }
   const modelSpec = spec.model
   if (!modelSpec || !modelSpec.model || !modelSpec.base_url) {
-    throw new PlatformError('MODEL_REQUIRED', 'agent profile has no usable model configuration', 400)
+    throw new PlatformError('MODEL_REQUIRED', '执行配置缺少可用的模型（model / base_url），请到「Agent Profile」绑定模型', 400, {
+      stage: 'materialize',
+    })
   }
   let apiKey = ''
   if (modelSpec.credential_id) {
-    apiKey = credentials.resolveString(tenantId, modelSpec.credential_id)
+    try {
+      apiKey = credentials.resolveString(tenantId, modelSpec.credential_id)
+    } catch (error) {
+      throw new PlatformError(
+        'MODEL_CREDENTIAL_MISSING',
+        `模型「${modelSpec.name || modelSpec.model}」绑定的凭据（${modelSpec.credential_id}）不存在或无法解密，请到「模型提供商」重新绑定 API Key（${error?.message ?? error}）`,
+        409,
+        { stage: 'materialize', credential_id: modelSpec.credential_id },
+      )
+    }
   } else if (modelSpec.use_platform_default_key && config.defaultModel) {
     apiKey = config.defaultModel.apiKey || ''
+  }
+  if (!apiKey) {
+    throw new PlatformError(
+      'MODEL_CREDENTIAL_MISSING',
+      `模型「${modelSpec.name || modelSpec.model}」还没有绑定 API Key，请到「模型」页为它选择或新建凭据后重试`,
+      409,
+      { stage: 'materialize', model_ref: modelSpec.ref ?? null },
+    )
   }
   const model = {
     ref: modelSpec.ref ?? null,

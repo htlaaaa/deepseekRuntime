@@ -84,6 +84,74 @@ export class ControlStore {
 
   // ---- credentials ----------------------------------------------------------
 
+  // ---- users ---------------------------------------------------------------
+
+  insertUser(row) {
+    this.run(
+      `INSERT INTO users (id, tenant_id, username, display_name, password_hash, status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 'active', ?, ?)`,
+      [row.id, row.tenant_id, row.username, row.display_name ?? '', row.password_hash, row.created_at, row.updated_at],
+    )
+    return this.getUser(row.id)
+  }
+
+  userFromRow(row) {
+    if (!row) return null
+    return {
+      id: row.id,
+      tenant_id: row.tenant_id,
+      username: row.username,
+      display_name: row.display_name,
+      status: row.status,
+      last_login_at: row.last_login_at,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+    }
+  }
+
+  getUser(id) {
+    return this.userFromRow(this.get('SELECT * FROM users WHERE id = ?', [id]))
+  }
+
+  getUserRow(id) {
+    return this.get('SELECT * FROM users WHERE id = ?', [id])
+  }
+
+  getUserByUsername(username) {
+    return this.get('SELECT * FROM users WHERE lower(username) = lower(?)', [String(username || '').trim()])
+  }
+
+  listUsers() {
+    return this.all('SELECT * FROM users WHERE status != ? ORDER BY created_at', ['deleted'])
+      .map((row) => this.userFromRow(row))
+  }
+
+  touchUserLogin(id, now) {
+    this.run('UPDATE users SET last_login_at = ?, updated_at = ? WHERE id = ?', [now, now, id])
+    return this.getUser(id)
+  }
+
+  insertUserToken(row) {
+    this.run(
+      'INSERT INTO user_tokens (token_hash, user_id, tenant_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?)',
+      [row.token_hash, row.user_id, row.tenant_id, row.created_at, row.expires_at ?? null],
+    )
+  }
+
+  getUserToken(tokenHash) {
+    return this.get('SELECT * FROM user_tokens WHERE token_hash = ?', [tokenHash])
+  }
+
+  touchUserToken(tokenHash, now) {
+    this.run('UPDATE user_tokens SET last_used_at = ? WHERE token_hash = ?', [now, tokenHash])
+  }
+
+  deleteUserToken(tokenHash) {
+    return this.run('DELETE FROM user_tokens WHERE token_hash = ?', [tokenHash])
+  }
+
+  // ---- credentials ---------------------------------------------------------
+
   insertCredential(row) {
     this.run(
       `INSERT INTO credentials (id, tenant_id, name, kind, metadata_json, secret_enc, status, created_at, updated_at)
@@ -127,6 +195,14 @@ export class ControlStore {
     return this.run('UPDATE credentials SET status = ?, updated_at = ? WHERE tenant_id = ? AND id = ?', [
       'deleted', new Date().toISOString(), tenantId, id,
     ])
+  }
+
+  updateCredentialRow(tenantId, id, fields) {
+    this.run(
+      'UPDATE credentials SET name = ?, kind = ?, metadata_json = ?, secret_enc = ?, updated_at = ? WHERE tenant_id = ? AND id = ?',
+      [fields.name, fields.kind, JSON.stringify(fields.metadata ?? {}), fields.secret_enc, fields.updated_at, tenantId, id],
+    )
+    return this.getCredential(tenantId, id)
   }
 
   // ---- models ---------------------------------------------------------------
@@ -204,6 +280,20 @@ export class ControlStore {
     ])
   }
 
+  updateModelRow(tenantId, id, fields) {
+    this.run(
+      `UPDATE model_configs SET name = ?, model = ?, base_url = ?, api = ?, credential_id = ?,
+         context_window = ?, max_output = ?, parameters_json = ?, updated_at = ?
+       WHERE tenant_id = ? AND id = ?`,
+      [
+        fields.name, fields.model, fields.base_url, fields.api, fields.credential_id ?? null,
+        fields.context_window ?? null, fields.max_output ?? null, JSON.stringify(fields.parameters ?? {}),
+        fields.updated_at, tenantId, id,
+      ],
+    )
+    return this.getModel(tenantId, id)
+  }
+
   // ---- skills ---------------------------------------------------------------
 
   insertSkill(row) {
@@ -253,6 +343,13 @@ export class ControlStore {
     return this.run('UPDATE skills SET status = ?, updated_at = ? WHERE tenant_id = ? AND id = ?', [
       'deleted', new Date().toISOString(), tenantId, id,
     ])
+  }
+
+  updateSkillMeta(tenantId, id, description, metadata, now) {
+    this.run('UPDATE skills SET description = ?, metadata_json = ?, updated_at = ? WHERE tenant_id = ? AND id = ?', [
+      description, JSON.stringify(metadata ?? {}), now, tenantId, id,
+    ])
+    return this.getSkill(tenantId, id)
   }
 
   findSkillByNameVersion(tenantId, name, version) {
@@ -316,6 +413,17 @@ export class ControlStore {
     return this.run('UPDATE mcp_servers SET status = ?, updated_at = ? WHERE tenant_id = ? AND id = ?', [
       'deleted', new Date().toISOString(), tenantId, id,
     ])
+  }
+
+  updateMcpServerRow(tenantId, id, fields) {
+    this.run(
+      'UPDATE mcp_servers SET name = ?, transport = ?, config_json = ?, auth_json = ?, tools_json = ?, updated_at = ? WHERE tenant_id = ? AND id = ?',
+      [
+        fields.name, fields.transport, JSON.stringify(fields.config ?? {}), JSON.stringify(fields.auth ?? { type: 'none' }),
+        JSON.stringify(fields.tools ?? []), fields.updated_at, tenantId, id,
+      ],
+    )
+    return this.getMcpServer(tenantId, id)
   }
 
   // ---- profiles -------------------------------------------------------------
@@ -426,6 +534,13 @@ export class ControlStore {
     )
   }
 
+  deleteBindingsForOwner(tenantId, ownerType, ownerId) {
+    return this.run(
+      'DELETE FROM resource_bindings WHERE tenant_id = ? AND owner_type = ? AND owner_id = ?',
+      [tenantId, ownerType, ownerId],
+    )
+  }
+
   // ---- workspaces -----------------------------------------------------------
 
   insertWorkspace(row) {
@@ -490,6 +605,23 @@ export class ControlStore {
     return this.agentFromRow(this.getAgentRow(tenantId, id))
   }
 
+  getAgentSpec(tenantId, id) {
+    const row = this.getAgentRow(tenantId, id)
+    if (!row) return null
+    try {
+      return JSON.parse(row.spec_json || '{}')
+    } catch {
+      return {}
+    }
+  }
+
+  findAgentByName(tenantId, principalId, name) {
+    return this.agentFromRow(this.get(
+      'SELECT * FROM agent_instances WHERE tenant_id = ? AND principal_id = ? AND name = ? AND deleted_at IS NULL',
+      [tenantId, principalId, name],
+    ))
+  }
+
   listAgents({ tenantId, principalId, applicationId, includeDeleted = false }) {
     const clauses = ['tenant_id = ?', 'principal_id = ?']
     const params = [tenantId, principalId]
@@ -503,7 +635,7 @@ export class ControlStore {
   }
 
   updateAgent(tenantId, id, fields) {
-    const allowed = ['workspace_id', 'status', 'updated_at']
+    const allowed = ['workspace_id', 'status', 'spec_json', 'updated_at']
     const sets = []
     const params = []
     for (const key of allowed) {

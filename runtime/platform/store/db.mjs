@@ -243,6 +243,27 @@ CREATE TABLE IF NOT EXISTS sandboxes (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  username TEXT NOT NULL,
+  display_name TEXT NOT NULL DEFAULT '',
+  password_hash TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  last_login_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS user_tokens (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  tenant_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  expires_at TEXT,
+  last_used_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS usage_records (
   id TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL,
@@ -264,6 +285,8 @@ CREATE INDEX IF NOT EXISTS idx_runs_status ON runs (status);
 CREATE INDEX IF NOT EXISTS idx_events_run ON runtime_events (run_id, seq);
 CREATE INDEX IF NOT EXISTS idx_bindings_resource ON resource_bindings (tenant_id, resource_type, resource_id);
 CREATE INDEX IF NOT EXISTS idx_workers_key ON workers (tenant_id, config_signature, workspace_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users (lower(username));
+CREATE INDEX IF NOT EXISTS idx_user_tokens_user ON user_tokens (user_id);
 `
 
 export function openDatabase(file) {

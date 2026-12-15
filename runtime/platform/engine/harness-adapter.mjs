@@ -182,7 +182,12 @@ export class HarnessAdapter extends EngineAdapter {
           yield { type: 'run.cancelled', data: { reason: 'cancelled by request' } }
           return
         }
-        throw error
+        throw new EngineError(
+          error?.code ?? 'WORKER_START_FAILED',
+          `启动执行 Worker 失败（模型 ${entry.materialized.model.model}）：${error?.message ?? error}`,
+          502,
+          { stage: 'worker_start', worker_id: entry.worker_id, model: entry.materialized.model.model },
+        )
       }
       if (handle.cancelled) {
         await this.closeChild(entry, 'cancel')
@@ -247,6 +252,12 @@ export class HarnessAdapter extends EngineAdapter {
               code: String(error?.code ?? (error?.name === 'TransportClosedError' ? 'ENGINE_CLOSED' : 'ENGINE_ERROR')),
               message: String(error?.message ?? error ?? 'engine failure'),
               status: 502,
+              details: {
+                stage: 'engine_run',
+                model: entry.materialized.model.model,
+                api: entry.materialized.model.api,
+                base_url: entry.materialized.model.base_url,
+              },
             },
           },
         }

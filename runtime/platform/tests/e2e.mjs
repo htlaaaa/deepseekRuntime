@@ -916,6 +916,168 @@ try {
       proc.kill()
     }
   })
+
+  await test('probe never fakes success: auth, model and network failures are reported verbatim', async () => {
+    const port = await freePort()
+    const proc = spawn(NODE, [path.join(HERE, 'fixtures', 'llm', 'stub-provider.mjs'), '--port', String(port)], {
+      stdio: ['ignore', 'ignore', 'pipe'],
+    })
+    try {
+      await waitPort(port)
+      const base = `http://127.0.0.1:${port}/v1`
+      const ok = await httpJson('POST', '/v1/models/test', {
+        body: { base_url: base, api: 'openai-completions', model: 'good-model', api_key: 'good-key' },
+      })
+      assert(ok.status === 200 && ok.json.ok === true, `stub success -> ${JSON.stringify(ok.json).slice(0, 300)}`)
+      assert(/STUB-OK/.test(ok.json.reply), `stub reply: ${JSON.stringify(ok.json.reply)}`)
+      assert(ok.json.target.model === 'good-model' && ok.json.target.endpoint.endsWith('/chat/completions'), `target: ${JSON.stringify(ok.json.target)}`)
+      assert(ok.json.upstream.model === 'good-model', 'provider echoed model missing')
+
+      const badKey = await httpJson('POST', '/v1/models/test', {
+        body: { base_url: base, api: 'openai-completions', model: 'good-model', api_key: 'bad-key-9999' },
+      })
+      assert(badKey.status === 200 && badKey.json.ok === false, `bad key must fail: ${JSON.stringify(badKey.json).slice(0, 300)}`)
+      assert(badKey.json.error.code === 'PROBE_AUTH_FAILED', `bad key code: ${badKey.json.error.code}`)
+      assert(badKey.json.upstream.status === 401 && /Incorrect API key/.test(badKey.json.upstream.message), `upstream: ${JSON.stringify(badKey.json.upstream)}`)
+      assert(!JSON.stringify(badKey.json).includes('bad-key-9999'), 'probe leaked the api key')
+
+      const missing = await httpJson('POST', '/v1/models/test', {
+        body: { base_url: base, model: 'nope', api_key: 'good-key' },
+      })
+      assert(missing.json.ok === false && missing.json.error.code === 'PROBE_ENDPOINT_OR_MODEL_NOT_FOUND', `missing model: ${JSON.stringify(missing.json.error)}`)
+      assert(/does not exist/.test(missing.json.error.message), 'upstream message not surfaced')
+
+      const dead = await httpJson('POST', '/v1/models/test', {
+        body: { base_url: 'http://127.0.0.1:9/v1', model: 'x', api_key: 'good-key' },
+      })
+      assert(dead.json.ok === false && dead.json.error.code === 'PROBE_NETWORK_ERROR', `dead endpoint: ${JSON.stringify(dead.json.error)}`)
+      return 'stub 200 / 401 / 404 / refused each reported honestly'
+    } finally {
+      proc.kill()
+    }
+  })
+
+  await test('model edits are live and deleting a referenced model force-repairs profiles', async () => {
+    const model = await httpJson('POST', '/v1/models', {
+      body: {
+        name: 'ref-model', model: 'mock-relay-model',
+        base_url: 'http://127.0.0.1:8010/v1', credential_id: state.modelCredential.json.id,
+      },
+    })
+    assert(model.status === 201, `create ref model -> ${model.status}`)
+    const profile = await httpJson('POST', '/v1/agent-profiles', {
+      body: { name: 'ref-profile', config: { model_ref: model.json.id, system_prompt: 'x' } },
+    })
+    assert(profile.status === 201, `create ref profile -> ${profile.status}`)
+
+    const patched = await httpJson('PATCH', `/v1/models/${model.json.id}`, { body: { model: 'mock-relay-model-v2', max_output: 2048 } })
+    assert(patched.status === 200 && patched.json.model === 'mock-relay-model-v2', `patch model -> ${patched.status} ${JSON.stringify(patched.json).slice(0, 200)}`)
+    assert(patched.json.affected_profiles.length === 1 && patched.json.affected_profiles[0].name === 'ref-profile', `affected: ${JSON.stringify(patched.json.affected_profiles)}`)
+
+    const blocked = await httpJson('DELETE', `/v1/models/${model.json.id}`)
+    assert(blocked.status === 409 && blocked.json.error.code === 'RESOURCE_IN_USE', `delete -> ${blocked.status} ${JSON.stringify(blocked.json)}`)
+    assert(/正被/.test(blocked.json.error.message), `message not human readable: ${blocked.json.error.message}`)
+    assert(blocked.json.error.details.references[0].name === 'ref-profile', `references: ${JSON.stringify(blocked.json.error.details)}`)
+    assert(blocked.json.error.details.hint.includes('force'), 'hint missing')
+
+    const forced = await httpJson('DELETE', `/v1/models/${model.json.id}?force=1`)
+    assert(forced.status === 200 && forced.json.affected_profiles.length === 1, `force delete -> ${forced.status}`)
+    const after = await httpJson('GET', `/v1/agent-profiles/${profile.json.id}`)
+    assert(after.json.state === 'needs_repair' && after.json.issues.length >= 1, `profile state: ${JSON.stringify(after.json).slice(0, 300)}`)
+    const session = await httpJson('POST', '/v1/sessions', { body: { profile_id: profile.json.id } })
+    assert(session.status === 409 && session.json.error.code === 'PROFILE_NEEDS_REPAIR', `repair error: ${session.status} ${JSON.stringify(session.json)}`)
+    assert(/重新绑定/.test(session.json.error.message), `repair message: ${session.json.error.message}`)
+    return 'edit -> live; delete -> readable 409 + force -> needs_repair + clear session error'
+  })
+
+  await test('credential deletion is impact-aware and later use fails clearly', async () => {
+    const credential = await httpJson('POST', '/v1/credentials', { body: { name: 'ref-key', value: 'sk-ref-1234' } })
+    assert(credential.status === 201, `create credential -> ${credential.status}`)
+    const model = await httpJson('POST', '/v1/models', {
+      body: { name: 'ref-key-model', model: 'mock-relay-model', base_url: 'http://127.0.0.1:8010/v1', credential_id: credential.json.id },
+    })
+    assert(model.status === 201, `create model -> ${model.status}`)
+
+    const blocked = await httpJson('DELETE', `/v1/credentials/${credential.json.id}`)
+    assert(blocked.status === 409 && blocked.json.error.code === 'RESOURCE_IN_USE', `credential delete -> ${blocked.status}`)
+    assert(blocked.json.error.details.references.some((item) => item.name === 'ref-key-model'), `references: ${JSON.stringify(blocked.json.error.details)}`)
+    const forced = await httpJson('DELETE', `/v1/credentials/${credential.json.id}?force=1`)
+    assert(forced.status === 200, `force credential delete -> ${forced.status}`)
+
+    const probe = await httpJson('POST', `/v1/models/${model.json.id}/test`)
+    assert(probe.status === 409 && probe.json.error.code === 'MODEL_CREDENTIAL_MISSING', `probe -> ${probe.status} ${JSON.stringify(probe.json)}`)
+    assert(/重新绑定/.test(probe.json.error.message), `probe message: ${probe.json.error.message}`)
+    const session = await httpJson('POST', '/v1/sessions', { body: { model_ref: model.json.id } })
+    assert(session.status === 409 && session.json.error.code === 'MODEL_CREDENTIAL_MISSING', `session -> ${session.status} ${JSON.stringify(session.json)}`)
+    return 'credential impact listed; forced delete surfaces MODEL_CREDENTIAL_MISSING with a repair hint'
+  })
+
+  await test('chat runs from model + skills + mcp without a user-visible profile', async () => {
+    const session = await httpJson('POST', '/v1/sessions', {
+      body: {
+        model_ref: state.model2.json.id,
+        model_name: '平台模型A',
+        skill_refs: [state.skillId],
+        mcp_refs: [state.mcpEchoId],
+      },
+    })
+    assert(session.status === 201, `chat-first session -> ${session.status} ${JSON.stringify(session.json)}`)
+    assert(session.json.title === '平台模型A', `title: ${session.json.title}`)
+    const run = await httpJson('POST', `/v1/sessions/${session.json.session_id}/messages`, {
+      body: { input: 'chat-first hello', stream: false },
+    })
+    assert(run.status === 200 && run.json.status === 'COMPLETED', `chat-first run -> ${JSON.stringify(run.json?.error)}`)
+    const log = await readMockLog(mockLog)
+    const request = log.at(-1)
+    assert(request.tools.includes('mcp__fixture-echo__echo'), `mcp tool missing: ${request.tools.join(',')}`)
+    assert(request.allText.includes('example-skill'), 'skill not staged for chat-first run')
+    return 'session created straight from model/skill/mcp; tools + skill reached the model'
+  })
+
+  await test('user accounts: token login is authoritative and data stays isolated', async () => {
+    const suffix = STAMP.slice(-8).replace(/[^a-z0-9]/gi, '').toLowerCase()
+    const userA = `ua${suffix}`
+    const userB = `ub${suffix}`
+    const created = await httpJson('POST', '/v1/users', { body: { username: userA, password: 'secret123', display_name: 'User A' } })
+    assert(created.status === 201, `create user -> ${created.status} ${JSON.stringify(created.json)}`)
+    assert(!JSON.stringify(created.json).includes('secret123'), 'password echoed back')
+    const duplicate = await httpJson('POST', '/v1/users', { body: { username: userA, password: 'secret123' } })
+    assert(duplicate.status === 409 && duplicate.json.error.code === 'USERNAME_TAKEN', `duplicate -> ${duplicate.status}`)
+
+    const login = await httpJson('POST', '/v1/auth/login', { body: { username: userA, password: 'secret123' }, token: null, ctx: {} })
+    assert(login.status === 200 && login.json.token, `login -> ${login.status} ${JSON.stringify(login.json)}`)
+    const badLogin = await httpJson('POST', '/v1/auth/login', { body: { username: userA, password: 'nope' }, token: null, ctx: {} })
+    assert(badLogin.status === 401 && badLogin.json.error.code === 'INVALID_CREDENTIALS', `bad login -> ${badLogin.status}`)
+
+    const userToken = login.json.token
+    const me = await httpJson('GET', '/v1/auth/me', { token: userToken, ctx: {} })
+    assert(me.status === 200 && me.json.user.username === userA, `me -> ${JSON.stringify(me.json)}`)
+    assert(me.json.context.tenant_id !== 'tenant-a', `user tenant should be private: ${me.json.context.tenant_id}`)
+
+    // A spoofed tenant header must not move the request into tenant-a.
+    const spoofed = await httpJson('GET', '/v1/models', { token: userToken, ctx: { 'x-tenant-id': 'tenant-a' } })
+    assert(spoofed.status === 200 && spoofed.json.items.length === 0, `spoofed tenant saw ${spoofed.json.items.length} models`)
+
+    const credential = await httpJson('POST', '/v1/credentials', {
+      token: userToken, ctx: {}, body: { name: `ua-cred-${suffix}`, value: 'sk-user-a' },
+    })
+    assert(credential.status === 201, `user credential -> ${credential.status}`)
+
+    const createdB = await httpJson('POST', '/v1/users', { body: { username: userB, password: 'secret123' } })
+    assert(createdB.status === 201, `create user B -> ${createdB.status}`)
+    const loginB = await httpJson('POST', '/v1/auth/login', { body: { username: userB, password: 'secret123' }, token: null, ctx: {} })
+    const listB = await httpJson('GET', '/v1/credentials', { token: loginB.json.token, ctx: {} })
+    assert(listB.status === 200 && listB.json.items.length === 0, `user B sees ${listB.json.items.length} credentials of A`)
+
+    const adminView = await httpJson('GET', '/v1/credentials')
+    assert(!adminView.json.items.some((item) => item.name === `ua-cred-${suffix}`), 'user resource leaked into tenant-a')
+
+    const loggedOut = await httpJson('POST', '/v1/auth/logout', { token: userToken, ctx: {} })
+    assert(loggedOut.status === 200, `logout -> ${loggedOut.status}`)
+    const afterLogout = await httpJson('GET', '/v1/models', { token: userToken, ctx: {} })
+    assert(afterLogout.status === 401, `revoked token -> ${afterLogout.status}`)
+    return 'login/me/logout work; token wins over spoofed headers; users cannot see each other'
+  })
 } finally {
   try {
     await platform.close()

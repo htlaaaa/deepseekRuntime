@@ -33,48 +33,37 @@
   }
   button { font: inherit; color: inherit; cursor: pointer; }
   input, select, textarea {
-    font: inherit;
-    color: inherit;
-    width: 100%;
-    padding: 9px 12px;
-    border: 1px solid var(--line-strong);
-    border-radius: 10px;
-    background: #fff;
-    outline: none;
-    transition: border-color .15s, box-shadow .15s;
+    font: inherit; color: inherit; width: 100%; padding: 9px 12px;
+    border: 1px solid var(--line-strong); border-radius: 10px; background: #fff;
+    outline: none; transition: border-color .15s, box-shadow .15s;
   }
   input:focus, select:focus, textarea:focus {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-soft);
+    border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
   }
   textarea { min-height: 90px; resize: vertical; line-height: 1.5; }
   .topbar {
     position: sticky; top: 0; z-index: 30;
     display: flex; align-items: center; gap: 14px;
-    padding: 11px 22px;
-    background: rgba(255, 255, 255, 0.78);
-    backdrop-filter: blur(20px);
-    border-bottom: 1px solid var(--line);
+    padding: 11px 22px; background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(20px); border-bottom: 1px solid var(--line);
   }
   .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; letter-spacing: -0.01em; }
   .brand .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px rgba(31,143,78,.14); }
   .brand small { color: var(--muted); font-weight: 500; font-size: 11px; margin-left: 2px; }
   .spacer { flex: 1; }
   .chip {
-    display: inline-flex; align-items: center; gap: 7px;
-    padding: 6px 13px; border-radius: 999px;
-    border: 1px solid var(--line-strong); background: #fff;
+    display: inline-flex; align-items: center; gap: 7px; padding: 6px 13px;
+    border-radius: 999px; border: 1px solid var(--line-strong); background: #fff;
     font-size: 12.5px; color: var(--muted); white-space: nowrap;
   }
   .chip b { color: var(--text); font-weight: 550; }
-  .chip.action:hover { background: var(--surface-soft); border-color: var(--line-strong); }
+  .chip.action:hover { background: var(--surface-soft); }
   .layout { display: grid; grid-template-columns: 212px minmax(0, 1fr); min-height: calc(100vh - 56px); }
   .sidebar { padding: 16px 12px; border-right: 1px solid var(--line); background: rgba(255,255,255,.45); }
   .nav-item {
-    display: flex; align-items: center; gap: 10px;
-    padding: 9px 12px; margin-bottom: 2px;
-    border-radius: 10px; color: var(--muted); font-weight: 500;
-    border: 1px solid transparent; background: transparent; width: 100%; text-align: left;
+    display: flex; align-items: center; gap: 10px; padding: 9px 12px; margin-bottom: 2px;
+    border-radius: 10px; color: var(--muted); font-weight: 500; width: 100%;
+    text-align: left; border: 1px solid transparent; background: transparent;
   }
   .nav-item:hover { color: var(--text); background: rgba(255,255,255,.8); }
   .nav-item.active { color: var(--text); background: #fff; border-color: var(--line); box-shadow: 0 1px 3px rgba(0,0,0,.05); }
@@ -84,11 +73,9 @@
   h1 { font-size: 23px; letter-spacing: -0.02em; margin: 0 0 6px; font-weight: 600; }
   .sub { color: var(--muted); font-size: 13px; margin: 0 0 20px; line-height: 1.6; }
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
-  .card + .card { margin-top: 14px; }
   .card h2 { font-size: 15px; margin: 0 0 14px; font-weight: 600; letter-spacing: -0.01em; }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
   .field { display: block; margin-bottom: 12px; }
   .field > span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
   .field .help { font-size: 11.5px; color: var(--muted); margin-top: 5px; line-height: 1.5; }
@@ -105,21 +92,14 @@
   .btn.ghost:hover { background: var(--accent-soft); }
   .btn.danger { color: var(--err); border-color: rgba(215,0,21,.25); }
   .btn:disabled { opacity: .45; cursor: default; }
-  .list-item {
-    display: flex; align-items: center; gap: 14px;
-    padding: 13px 4px; border-bottom: 1px solid var(--line);
-  }
+  .list-item { display: flex; align-items: center; gap: 14px; padding: 13px 4px; border-bottom: 1px solid var(--line); }
   .list-item:last-child { border-bottom: 0; }
   .list-item .grow { flex: 1; min-width: 0; }
   .title { font-weight: 550; letter-spacing: -0.01em; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
   .muted { color: var(--muted); }
   .small { font-size: 12px; }
-  .tag {
-    display: inline-flex; align-items: center; gap: 5px;
-    padding: 3px 9px; border-radius: 999px; font-size: 11.5px;
-    background: #f2f2f4; color: var(--muted);
-  }
+  .tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; background: #f2f2f4; color: var(--muted); }
   .tag.ok { background: rgba(31,143,78,.1); color: var(--ok); }
   .tag.warn { background: rgba(178,80,0,.1); color: var(--warn); }
   .tag.err { background: rgba(215,0,21,.09); color: var(--err); }
@@ -127,24 +107,20 @@
   .empty { padding: 34px 10px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.7; }
   .toast-wrap { position: fixed; right: 22px; bottom: 22px; z-index: 60; display: flex; flex-direction: column; gap: 8px; }
   .toast {
-    min-width: 220px; max-width: 380px; padding: 11px 15px;
-    border-radius: 12px; background: rgba(29,29,31,.94); color: #fff;
-    font-size: 13px; line-height: 1.5; box-shadow: 0 8px 30px rgba(0,0,0,.18);
-    animation: slide .18s ease-out;
+    min-width: 220px; max-width: 420px; padding: 11px 15px; border-radius: 12px;
+    background: rgba(29,29,31,.94); color: #fff; font-size: 13px; line-height: 1.5;
+    box-shadow: 0 8px 30px rgba(0,0,0,.18); animation: slide .18s ease-out;
   }
   .toast.err { background: rgba(180, 20, 33, .96); }
   .toast.ok { background: rgba(24, 110, 63, .96); }
   @keyframes slide { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-  .chat { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .chat { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; align-items: start; }
   .chat-side { display: flex; flex-direction: column; gap: 12px; }
   .chat-side .card { padding: 14px; }
-  .session-item {
-    padding: 9px 10px; border-radius: 9px; cursor: pointer; border: 1px solid transparent;
-    font-size: 13px; display: flex; flex-direction: column; gap: 2px;
-  }
+  .session-item { padding: 9px 10px; border-radius: 9px; cursor: pointer; border: 1px solid transparent; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
   .session-item:hover { background: var(--surface-soft); }
   .session-item.active { background: var(--accent-soft); border-color: rgba(0,113,227,.18); }
-  .thread { min-height: 420px; max-height: calc(100vh - 300px); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 10px; }
+  .thread { min-height: 380px; max-height: calc(100vh - 340px); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 2px 10px; }
   .msg { display: flex; gap: 10px; align-items: flex-start; }
   .msg .who { width: 26px; height: 26px; flex: 0 0 26px; border-radius: 8px; display: grid; place-items: center; font-size: 11px; font-weight: 600; background: #f0f0f2; color: var(--muted); }
   .msg.user .who { background: var(--accent-soft); color: var(--accent); }
@@ -153,73 +129,62 @@
   .msg.tool .body { background: var(--surface-soft); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: var(--muted); }
   .composer { display: flex; gap: 10px; align-items: flex-end; margin-top: 12px; }
   .composer textarea { min-height: 46px; max-height: 160px; }
-  .popover {
-    position: fixed; z-index: 50; top: 58px; right: 22px; width: 320px;
-    background: #fff; border: 1px solid var(--line); border-radius: 14px;
-    box-shadow: 0 16px 50px rgba(0,0,0,.16); padding: 16px;
-  }
-  .popover h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
+  .split { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .ctx-grid { display: flex; flex-wrap: wrap; gap: 7px; }
+  .choice { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line-strong); font-size: 12.5px; color: var(--muted); cursor: pointer; user-select: none; }
+  .choice.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .choice input { display: none; }
   .tool-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); }
   .tool-row:last-child { border-bottom: 0; }
   .switch { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
   .code-box { background: #f7f7f9; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; white-space: pre-wrap; word-break: break-all; color: #3a3a3c; }
-  .split { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .probe { margin-top: 12px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .probe-head { display: flex; align-items: center; gap: 8px; padding: 10px 13px; background: var(--surface-soft); font-size: 12.5px; }
+  .probe-body { padding: 10px 13px; display: flex; flex-direction: column; gap: 7px; }
+  .probe-step { display: flex; gap: 8px; font-size: 12.5px; align-items: baseline; }
+  .probe-step .mark { width: 14px; flex: 0 0 14px; }
+  .login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 30px; }
+  .login-card { width: 100%; max-width: 380px; background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 28px; box-shadow: 0 18px 60px rgba(0,0,0,.08); }
+  .login-card h1 { font-size: 20px; text-align: center; margin-bottom: 4px; }
+  .login-card .sub { text-align: center; margin-bottom: 22px; }
+  .modal-backdrop { position: fixed; inset: 0; z-index: 70; background: rgba(0,0,0,.28); display: grid; place-items: center; padding: 24px; }
+  .modal { width: 100%; max-width: 460px; background: #fff; border-radius: 16px; padding: 22px; box-shadow: 0 24px 70px rgba(0,0,0,.25); }
+  .modal h3 { margin: 0 0 10px; font-size: 16px; }
+  .modal .body { font-size: 13px; color: var(--muted); line-height: 1.7; margin-bottom: 16px; }
+  .modal .body ul { margin: 8px 0 0; padding-left: 18px; }
   @media (max-width: 980px) {
     .layout { grid-template-columns: 1fr; }
     .sidebar { display: flex; overflow-x: auto; gap: 6px; padding: 10px; border-right: 0; border-bottom: 1px solid var(--line); }
     .nav-item { width: auto; white-space: nowrap; }
     .sidebar .hint { display: none; }
-    .chat { grid-template-columns: 1fr; }
-    .split { grid-template-columns: 1fr; }
-    .grid2, .grid3 { grid-template-columns: 1fr; }
+    .chat, .split { grid-template-columns: 1fr; }
+    .grid2 { grid-template-columns: 1fr; }
   }
 </style>
 </head>
 <body>
 <!--RUNTIME_BOOTSTRAP-->
-<div class="topbar">
-  <div class="brand"><span class="dot"></span>Runtime Console<small id="ver"></small></div>
-  <div class="spacer"></div>
-  <button class="chip action" id="ctxChip" onclick="App.toggleCtx(event)"></button>
-  <button class="chip action" onclick="App.reload()">刷新</button>
-</div>
-<div class="layout">
-  <aside class="sidebar" id="nav"></aside>
-  <main class="main" id="main"></main>
-</div>
+<div id="root"></div>
 <div id="popoverRoot"></div>
+<div id="modalRoot"></div>
 <div class="toast-wrap" id="toasts"></div>
 
 <script>
 const boot = window.__RUNTIME__ || {};
-const App = { page: 'chat', ctx: null, data: {}, chat: { agentId: null, sessionId: null, streaming: false } };
+const App = {
+  page: 'chat',
+  auth: null,
+  users: [],
+  data: { models: [], skills: [], mcp: [], credentials: [], sessions: [] },
+  chat: { sessionId: null, messages: [], streaming: false, runId: null, modelId: null, skills: [], mcp: [] },
+  testing: {},
+};
 
-// ---- infrastructure -------------------------------------------------------
+// ---- primitives -----------------------------------------------------------
 function esc(value) {
   return String(value == null ? '' : value)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
-
-function loadCtx() {
-  try {
-    const raw = localStorage.getItem('rtx.ctx');
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && parsed.tenantId) return parsed;
-    }
-  } catch {}
-  return {
-    tenantId: boot.tenantId || 'tn_default',
-    applicationId: boot.applicationId || 'app_default',
-    principalId: boot.principalId || 'pr_default',
-  };
-}
-
-function saveCtx() {
-  localStorage.setItem('rtx.ctx', JSON.stringify(App.ctx));
-  document.getElementById('ctxChip').innerHTML =
-    App.ctx.tenantId + ' · ' + App.ctx.principalId + ' <span style="color:var(--accent)">切换</span>';
 }
 
 function toast(message, kind) {
@@ -227,33 +192,18 @@ function toast(message, kind) {
   el.className = 'toast ' + (kind || '');
   el.textContent = message;
   document.getElementById('toasts').appendChild(el);
-  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; }, kind === 'err' ? 5200 : 2800);
-  setTimeout(() => el.remove(), kind === 'err' ? 5600 : 3200);
-}
-
-async function api(method, path, body) {
-  const headers = {
-    authorization: 'Bearer ' + (boot.token || ''),
-    'x-tenant-id': App.ctx.tenantId,
-    'x-application-id': App.ctx.applicationId,
-    'x-principal-id': App.ctx.principalId,
-  };
-  if (body !== undefined) headers['content-type'] = 'application/json';
-  const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-  const text = await res.text();
-  let json = null;
-  try { json = text ? JSON.parse(text) : null; } catch {}
-  if (!res.ok) {
-    const error = new Error((json && json.error && json.error.message) || res.status + ' ' + res.statusText);
-    error.code = json && json.error ? json.error.code : 'HTTP_' + res.status;
-    throw error;
-  }
-  return json;
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; }, kind === 'err' ? 5600 : 2800);
+  setTimeout(() => el.remove(), kind === 'err' ? 6000 : 3200);
 }
 
 function fail(error) {
   console.error(error);
-  toast((error && error.code ? error.code + ': ' : '') + (error && error.message ? error.message : String(error)), 'err');
+  const parts = [error?.message || String(error)];
+  if (error?.details?.references?.length) {
+    parts.push('涉及：' + error.details.references.map((item) => `${item.label || item.kind}「${item.name}」`).join('、'));
+  }
+  if (error?.details?.hint) parts.push(error.details.hint);
+  toast(parts.join('\n'), 'err');
 }
 
 function fmtTime(value) {
@@ -270,29 +220,167 @@ function option(value, label, selected) {
 function toBase64(bytes) {
   let binary = '';
   const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
-  }
+  for (let i = 0; i < bytes.length; i += chunk) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
   return btoa(binary);
 }
 
-// ---- shell ---------------------------------------------------------------
+// ---- auth -----------------------------------------------------------------
+function loadAuth() {
+  try {
+    const raw = localStorage.getItem('rtx.auth');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && parsed.token ? parsed : null;
+  } catch { return null; }
+}
+
+function saveAuth() {
+  if (App.auth) localStorage.setItem('rtx.auth', JSON.stringify(App.auth));
+  else localStorage.removeItem('rtx.auth');
+}
+
+function tokensMap() {
+  try { return JSON.parse(localStorage.getItem('rtx.tokens') || '{}'); } catch { return {}; }
+}
+
+function rememberToken(username, token) {
+  const map = tokensMap();
+  map[username] = token;
+  localStorage.setItem('rtx.tokens', JSON.stringify(map));
+}
+
+function forgetToken(username) {
+  const map = tokensMap();
+  delete map[username];
+  localStorage.setItem('rtx.tokens', JSON.stringify(map));
+}
+
+async function api(method, path, body, { auth = true } = {}) {
+  const headers = {};
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  if (auth && App.auth?.token) headers.authorization = 'Bearer ' + App.auth.token;
+  const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await res.text();
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch {}
+  if (!res.ok) {
+    const error = new Error((json?.error?.message) || (res.status + ' ' + res.statusText));
+    error.code = json?.error?.code || 'HTTP_' + res.status;
+    error.details = json?.error?.details;
+    error.status = res.status;
+    if (res.status === 401 && auth && App.auth) { App.auth = null; saveAuth(); render(); }
+    throw error;
+  }
+  return json;
+}
+
+function render() {
+  if (!App.auth) return renderLogin();
+  const root = document.getElementById('root');
+  root.innerHTML =
+    '<div class="topbar">' +
+      '<div class="brand"><span class="dot"></span>Runtime Console<small id="ver">v' + esc(boot.version || '0.1.0') + '</small></div>' +
+      '<div class="spacer"></div>' +
+      '<button class="chip action" onclick="App.go(\'users\')"><b>' + esc(App.auth.user.display_name || App.auth.user.username) + '</b> · 切换用户</button>' +
+      '<button class="chip action" onclick="App.logout()">退出</button>' +
+    '</div>' +
+    '<div class="layout"><aside class="sidebar" id="nav"></aside><main class="main" id="main"></main></div>';
+  renderShell();
+  renderPage();
+}
+
+function renderLogin(prefill) {
+  document.getElementById('root').innerHTML =
+    '<div class="login-wrap"><div class="login-card">' +
+      '<h1>Runtime Console</h1>' +
+      '<p class="sub">用你的账号登录。每个用户名下的模型、Skill、MCP、凭据与会话互相隔离。</p>' +
+      '<label class="field"><span>用户名</span><input id="loginUser" value="' + esc(prefill?.username || '') + '" autocomplete="username" /></label>' +
+      '<label class="field"><span>密码</span><input id="loginPass" type="password" autocomplete="current-password" ' +
+        'onkeydown="if(event.key===\'Enter\')App.login()" /></label>' +
+      '<button class="btn primary" style="width:100%" onclick="App.login()">登录</button>' +
+      '<div class="field help" style="margin-top:14px">还没有账号？登录后可在「用户」页新建（新用户拥有完全独立的空间）。</div>' +
+    '</div></div>';
+  setTimeout(() => document.getElementById('loginUser')?.focus(), 30);
+}
+
+App.login = async function () {
+  const username = document.getElementById('loginUser').value.trim();
+  const password = document.getElementById('loginPass').value;
+  if (!username || !password) { toast('请输入用户名和密码', 'err'); return; }
+  try {
+    const result = await api('POST', '/v1/auth/login', { username, password }, { auth: false });
+    App.auth = { token: result.token, user: result.user, context: result.context };
+    saveAuth();
+    rememberToken(result.user.username, result.token);
+    App.page = 'chat';
+    render();
+    await loadAll();
+    renderPage();
+    toast('已登录：' + (result.user.display_name || result.user.username), 'ok');
+  } catch (error) {
+    if (error.code === 'INVALID_CREDENTIALS') toast('用户名或密码不正确', 'err');
+    else fail(error);
+  }
+};
+
+App.logout = async function () {
+  try { await api('POST', '/v1/auth/logout'); } catch {}
+  if (App.auth) forgetToken(App.auth.user.username);
+  App.auth = null;
+  saveAuth();
+  App.data = { models: [], skills: [], mcp: [], credentials: [], sessions: [] };
+  App.chat = { sessionId: null, messages: [], streaming: false, runId: null, modelId: null, skills: [], mcp: [] };
+  renderLogin();
+};
+
+App.switchUser = async function (username) {
+  const map = tokensMap();
+  if (map[username]) {
+    const previous = App.auth;
+    try {
+      const me = await api('GET', '/v1/auth/me');
+      void me;
+    } catch {}
+    App.auth = { token: map[username], user: { username, display_name: username } };
+    try {
+      const me = await api('GET', '/v1/auth/me');
+      App.auth.user = me.user;
+      App.auth.context = me.context;
+    } catch (error) {
+      if (previous) App.auth = previous;
+      forgetToken(username);
+      toast('该用户的登录状态已失效，请重新输入密码', 'err');
+      return;
+    }
+    saveAuth();
+    App.chat = { sessionId: null, messages: [], streaming: false, runId: null, modelId: null, skills: [], mcp: [] };
+    render();
+    await loadAll();
+    renderPage();
+    toast('已切换到 ' + username, 'ok');
+    return;
+  }
+  App.pendingSwitchUser = username;
+  App.logoutAndPrompt = true;
+  renderLogin({ username });
+  toast('请输入 ' + username + ' 的密码完成切换', '');
+};
+
+// ---- shell ----------------------------------------------------------------
 const NAV = [
   ['chat', '⌘', '聊天'],
-  ['profiles', '◫', 'Agent Profile'],
-  ['models', '◎', '模型提供商'],
+  ['models', '◎', '模型'],
   ['skills', '✦', 'Skill'],
   ['mcp', '⇄', 'MCP Server'],
   ['credentials', '⚿', '凭据'],
+  ['users', '☺', '用户'],
 ];
 
 function renderShell() {
-  document.getElementById('ver').textContent = 'v' + (boot.version || '0.1.0');
-  saveCtx();
   document.getElementById('nav').innerHTML = NAV.map(([key, icon, label]) =>
     '<button class="nav-item ' + (App.page === key ? 'active' : '') + '" onclick="App.go(\'' + key + '\')">' +
     '<span class="ico">' + icon + '</span>' + label + '</button>').join('') +
-    '<div class="hint">租户 / 用户通过顶部切换。<br>所有资源按租户隔离，凭据加密存储。</div>';
+    '<div class="hint">资源按登录用户隔离。<br>当前空间：' + esc(App.auth.context?.tenant_id || '') + '</div>';
 }
 
 App.go = function (page) {
@@ -309,184 +397,176 @@ App.reload = async function () {
   } catch (error) { fail(error); }
 };
 
-App.toggleCtx = function (event) {
-  const root = document.getElementById('popoverRoot');
-  if (root.firstChild) { root.innerHTML = ''; return; }
-  const c = App.ctx;
-  root.innerHTML =
-    '<div class="popover" id="ctxPop">' +
-      '<h3>租户 / 用户</h3>' +
-      '<label class="field"><span>Tenant</span><input id="ctxTenant" value="' + esc(c.tenantId) + '" /></label>' +
-      '<label class="field"><span>Application</span><input id="ctxApp" value="' + esc(c.applicationId) + '" /></label>' +
-      '<label class="field"><span>Principal（用户）</span><input id="ctxUser" value="' + esc(c.principalId) + '" /></label>' +
-      '<div class="row" style="justify-content:flex-end">' +
-        '<button class="btn" onclick="App.toggleCtx()">取消</button>' +
-        '<button class="btn primary" onclick="App.applyCtx()">切换</button>' +
-      '</div>' +
-      '<div class="field help" style="margin:10px 0 0">切换会重新加载该租户下的 Agent、模型、Skill、MCP 与凭据；跨租户资源不可见。</div>' +
-    '</div>';
-};
-
-App.applyCtx = async function () {
-  const tenant = document.getElementById('ctxTenant').value.trim();
-  const app = document.getElementById('ctxApp').value.trim();
-  const user = document.getElementById('ctxUser').value.trim();
-  if (!tenant || !app || !user) { toast('三项都不能为空', 'err'); return; }
-  App.ctx = { tenantId: tenant, applicationId: app, principalId: user };
-  document.getElementById('popoverRoot').innerHTML = '';
-  App.chat = { agentId: null, sessionId: null, streaming: false };
-  saveCtx();
-  try {
-    await loadAll();
-    renderPage();
-    toast('已切换到 ' + tenant + ' / ' + user, 'ok');
-  } catch (error) { fail(error); }
-};
-
-// ---- data ---------------------------------------------------------------
+// ---- data -----------------------------------------------------------------
 async function loadAll() {
-  const [profiles, models, skills, mcp, credentials, agents] = await Promise.all([
-    api('GET', '/v1/agent-profiles'),
+  const [models, skills, mcp, credentials, sessions] = await Promise.all([
     api('GET', '/v1/models'),
     api('GET', '/v1/skills'),
     api('GET', '/v1/mcp-servers'),
     api('GET', '/v1/credentials'),
-    api('GET', '/v1/agents'),
+    api('GET', '/v1/sessions'),
   ]);
   App.data = {
-    profiles: profiles.items,
-    models: models.items,
-    skills: skills.items,
-    mcp: mcp.items,
-    credentials: credentials.items,
-    agents: agents.items,
+    models: models.items, skills: skills.items, mcp: mcp.items,
+    credentials: credentials.items, sessions: sessions.items,
   };
-  if (!App.chat.agentId && App.data.agents.length) App.chat.agentId = App.data.agents[0].id;
+  if (!App.chat.modelId && App.data.models.length) App.chat.modelId = App.data.models[0].id;
 }
 
 function renderPage() {
+  const views = {
+    chat: renderChat, models: renderModels, skills: renderSkills,
+    mcp: renderMcp, credentials: renderCredentials, users: renderUsers,
+  };
+  const view = views[App.page];
   const main = document.getElementById('main');
-  const view = {
-    chat: renderChat,
-    profiles: renderProfiles,
-    models: renderModels,
-    skills: renderSkills,
-    mcp: renderMcp,
-    credentials: renderCredentials,
-  }[App.page];
   main.innerHTML = view ? view() : '';
   if (App.page === 'chat') {
     const thread = document.getElementById('thread');
     if (thread) thread.scrollTop = thread.scrollHeight;
   }
+  if (App.page === 'users') loadUsers().catch(() => {});
 }
 
-// ---- chat ----------------------------------------------------------------
-function agentLabel(agent) {
-  const profile = App.data.profiles.find((item) => item.id === agent.agent_profile_id);
-  return agent.name + (profile ? ' · ' + profile.name : '');
+// ---- chat -----------------------------------------------------------------
+function choiceChip(kind, id, label, on) {
+  return '<label class="choice ' + (on ? 'on' : '') + '">' +
+    '<input type="checkbox" data-' + kind + '="' + esc(id) + '"' + (on ? ' checked' : '') +
+    ' onchange="App.toggleCtxChoice(\'' + kind + '\',\'' + esc(id) + '\',this.checked)" /> ' + esc(label) + '</label>';
 }
 
 function renderChat() {
-  const agents = App.data.agents;
-  if (!agents.length) {
-    return '<h1>聊天</h1><p class="sub">你需要先有 Agent Profile 和 Agent 实例。</p>' +
-      '<div class="card"><div class="empty">还没有 Agent。<br>先在「Agent Profile」里创建配置，再创建 Agent 实例。</div>' +
-      '<div class="row" style="justify-content:center"><button class="btn primary" onclick="App.go(\'profiles\')">去创建 Agent Profile</button></div></div>';
-  }
-  if (!App.chat.agentId) App.chat.agentId = agents[0].id;
-  const sessions = (App.data.sessions || []).filter((item) => item.agent_instance_id === App.chat.agentId);
-  const agentOptions = agents.map((agent) =>
-    '<option value="' + esc(agent.id) + '"' + (agent.id === App.chat.agentId ? ' selected' : '') + '>' +
-    esc(agentLabel(agent)) + '</option>').join('');
+  const { models, skills, mcp, sessions } = App.data;
+  const empty = !models.length;
+  const modelOptions = models.map((model) => option(model.id, model.name + ' · ' + model.model, model.id === App.chat.modelId)).join('');
   const sessionList = sessions.length
     ? sessions.map((session) =>
-        '<div class="session-item ' + (session.id === App.chat.sessionId ? 'active' : '') +
-        '" onclick="App.openSession(\'' + esc(session.id) + '\')">' +
-        '<span class="title small">' + esc(session.title || session.id.slice(0, 12)) + '</span>' +
-        '<span class="muted" style="font-size:11px">' + fmtTime(session.updated_at) + ' · ' + esc(session.status) + '</span>' +
+        '<div class="session-item ' + (session.id === App.chat.sessionId ? 'active' : '') + '" onclick="App.openSession(\'' + esc(session.id) + '\')">' +
+          '<span class="title small">' + esc(session.title || session.id.slice(0, 12)) + '</span>' +
+          '<span class="muted" style="font-size:11px">' + fmtTime(session.updated_at) + ' · ' + esc(session.status) + '</span>' +
         '</div>').join('')
     : '<div class="muted small" style="padding:6px 2px">还没有会话</div>';
 
-  return '<h1>聊天</h1><p class="sub">消息通过 /v1 网关以 SSE 流式返回，模型与工具都来自当前租户自己的配置。</p>' +
-    '<div class="chat">' +
-      '<div class="chat-side">' +
-        '<div class="card">' +
-          '<label class="field"><span>Agent</span><select id="agentSelect" onchange="App.pickAgent(this.value)">' + agentOptions + '</select></label>' +
-          '<div class="row">' +
-            '<button class="btn primary" style="flex:1" onclick="App.newSession()">新建会话</button>' +
+  return '<h1>聊天</h1><p class="sub">直接选模型、勾上本次要用的 Skill / MCP，就能开始对话。每个账号的资源和会话彼此隔离。</p>' +
+    (empty
+      ? '<div class="card"><div class="empty">还没有可用模型。<br>先到「模型」页填一个 API Key 和模型名。</div>' +
+        '<div class="row" style="justify-content:center"><button class="btn primary" onclick="App.go(\'models\')">去配置模型</button></div></div>'
+      : '<div class="chat">' +
+          '<div class="chat-side">' +
+            '<div class="card">' +
+              '<label class="field"><span>模型</span><select id="chatModel" onchange="App.pickModel(this.value)">' + modelOptions + '</select></label>' +
+              '<div class="field"><span>Skill（可多选）</span><div class="ctx-grid">' +
+                (skills.length ? skills.map((skill) => choiceChip('skill', skill.id, skill.name + ' v' + skill.version, App.chat.skills.includes(skill.id))).join('') : '<span class="muted small">没有 Skill</span>') +
+              '</div></div>' +
+              '<div class="field"><span>MCP Server（可多选）</span><div class="ctx-grid">' +
+                (mcp.length ? mcp.map((server) => choiceChip('mcp', server.id, server.name, App.chat.mcp.includes(server.id))).join('') : '<span class="muted small">没有 MCP Server</span>') +
+              '</div></div>' +
+              '<button class="btn primary" style="width:100%" onclick="App.newSession()">用当前选择新建会话</button>' +
+            '</div>' +
+            '<div class="card"><h2 style="font-size:12px;color:var(--muted)">我的会话</h2><div id="sessionList">' + sessionList + '</div></div>' +
           '</div>' +
-        '</div>' +
-        '<div class="card"><h2 style="font-size:12px;color:var(--muted)">会话</h2><div id="sessionList">' + sessionList + '</div></div>' +
-      '</div>' +
-      '<div class="card" style="display:flex;flex-direction:column">' +
-        '<div class="row" style="justify-content:space-between;margin-bottom:8px">' +
-          '<div class="title" id="chatTitle">' + (App.chat.sessionId ? esc(App.chat.sessionId) : '未选择会话') + '</div>' +
-          '<div class="row" id="chatActions"></div>' +
-        '</div>' +
-        '<div class="thread" id="thread">' + renderMessages() + '</div>' +
-        '<div class="composer">' +
-          '<textarea id="composerInput" placeholder="输入消息，Enter 发送（Shift+Enter 换行）" onkeydown="App.composerKey(event)"></textarea>' +
-          '<button class="btn primary" id="sendBtn" onclick="App.send()">发送</button>' +
-        '</div>' +
-      '</div>' +
-    '</div>';
+          '<div class="card" style="display:flex;flex-direction:column">' +
+            '<div class="row" style="justify-content:space-between;margin-bottom:8px">' +
+              '<div class="title" id="chatTitle">' + (App.chat.sessionId ? esc(currentSessionTitle()) : '未选择会话') + '</div>' +
+              '<div class="row" id="chatActions"></div>' +
+            '</div>' +
+            '<div class="thread" id="thread">' + renderMessages() + '</div>' +
+            '<div class="composer">' +
+              '<textarea id="composerInput" placeholder="输入消息，Enter 发送（Shift+Enter 换行）" onkeydown="App.composerKey(event)"></textarea>' +
+              '<button class="btn primary" id="sendBtn" onclick="App.send()">发送</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>');
+}
+
+function currentSessionTitle() {
+  const session = App.data.sessions.find((item) => item.id === App.chat.sessionId);
+  return session ? (session.title || session.id) : App.chat.sessionId;
 }
 
 function renderMessages() {
   const messages = App.chat.messages || [];
-  if (!messages.length) {
-    return '<div class="empty">暂无消息。选择或新建一个会话后开始对话。</div>';
-  }
+  if (!messages.length) return '<div class="empty">暂无消息。选择模型后直接发送即可。</div>';
   return messages.map((message) => {
     const role = message.role || 'assistant';
     const who = role === 'user' ? '你' : role === 'tool' ? '工具' : role === 'system' ? '系统' : 'AI';
-    return '<div class="msg ' + esc(role) + '"><div class="who">' + who + '</div>' +
-      '<div class="body">' + esc(message.content || '') + '</div></div>';
+    return '<div class="msg ' + esc(role) + '"><div class="who">' + who + '</div><div class="body">' + esc(message.content || '') + '</div></div>';
   }).join('');
 }
 
-App.pickAgent = async function (agentId) {
-  App.chat.agentId = agentId;
-  App.chat.sessionId = null;
-  App.chat.messages = [];
-  try { await loadSessions(); } catch (error) { fail(error); }
+App.toggleCtxChoice = function (kind, id, on) {
+  const list = kind === 'skill' ? App.chat.skills : App.chat.mcp;
+  const index = list.indexOf(id);
+  if (on && index < 0) list.push(id);
+  if (!on && index >= 0) list.splice(index, 1);
   renderPage();
 };
 
-App.newSession = async function () {
-  if (!App.chat.agentId) return;
+App.pickModel = function (id) {
+  App.chat.modelId = id;
+  if (App.chat.sessionId) {
+    App.chat.sessionId = null;
+    App.chat.messages = [];
+    toast('切换模型后请新建会话', '');
+  }
+  renderPage();
+};
+
+App.newSession = async function (silent) {
+  if (!App.chat.modelId) { toast('请先选择模型', 'err'); return null; }
+  const model = App.data.models.find((item) => item.id === App.chat.modelId);
   try {
-    const session = await api('POST', '/v1/sessions', { agent_id: App.chat.agentId, title: '控制台会话 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false }) });
+    const session = await api('POST', '/v1/sessions', {
+      model_ref: App.chat.modelId,
+      model_name: model ? model.name : '',
+      skill_refs: App.chat.skills,
+      mcp_refs: App.chat.mcp,
+      title: (model ? model.name : '会话') + ' · ' + new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+    });
     App.chat.sessionId = session.session_id;
     App.chat.messages = [];
     await loadSessions();
-    renderPage();
-    toast('会话已创建', 'ok');
-  } catch (error) { fail(error); }
+    if (!silent) {
+      renderPage();
+      toast('会话已创建', 'ok');
+    }
+    return session.session_id;
+  } catch (error) { fail(error); return null; }
 };
+
+async function loadSessions() {
+  const sessions = await api('GET', '/v1/sessions');
+  App.data.sessions = sessions.items;
+  const list = document.getElementById('sessionList');
+  if (list) {
+    list.innerHTML = sessions.items.length
+      ? sessions.items.map((session) =>
+          '<div class="session-item ' + (session.id === App.chat.sessionId ? 'active' : '') + '" onclick="App.openSession(\'' + esc(session.id) + '\')">' +
+          '<span class="title small">' + esc(session.title || session.id.slice(0, 12)) + '</span>' +
+          '<span class="muted" style="font-size:11px">' + fmtTime(session.updated_at) + ' · ' + esc(session.status) + '</span></div>').join('')
+      : '<div class="muted small" style="padding:6px 2px">还没有会话</div>';
+  }
+}
 
 App.openSession = async function (sessionId) {
   App.chat.sessionId = sessionId;
   try {
     const history = await api('GET', '/v1/sessions/' + sessionId + '/messages');
-    App.chat.messages = (history.messages || []).filter((message) => message.role === 'user' || message.role === 'assistant' || message.role === 'tool');
+    App.chat.messages = (history.messages || []).filter((message) => ['user', 'assistant', 'tool'].includes(message.role));
     renderPage();
   } catch (error) { fail(error); }
 };
 
 App.composerKey = function (event) {
-  if (event.key === 'Enter' && !event.shiftKey) {
-    event.preventDefault();
-    App.send();
-  }
+  if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); App.send(); }
 };
 
 App.send = async function () {
   if (App.chat.streaming) { toast('当前回复尚未结束', 'err'); return; }
   if (!App.chat.sessionId) {
-    toast('先新建或选择一个会话', 'err');
-    return;
+    const id = await App.newSession(true);
+    if (!id) return;
+    renderPage();
   }
   const input = document.getElementById('composerInput');
   const text = input.value.trim();
@@ -497,26 +577,21 @@ App.send = async function () {
   const assistant = { role: 'assistant', content: '' };
   App.chat.messages.push(assistant);
   App.chat.streaming = true;
-  renderPage();
+  renderThread();
   paintActions();
 
   try {
     const res = await fetch('/v1/sessions/' + App.chat.sessionId + '/messages', {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: 'Bearer ' + (boot.token || ''),
-        'x-tenant-id': App.ctx.tenantId,
-        'x-application-id': App.ctx.applicationId,
-        'x-principal-id': App.ctx.principalId,
-      },
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + App.auth.token },
       body: JSON.stringify({ input: text }),
     });
     if (!res.ok) {
       const detail = await res.text();
       let message = detail;
-      try { message = JSON.parse(detail).error.message; } catch {}
-      throw new Error(message);
+      let code = '';
+      try { message = JSON.parse(detail).error.message; code = JSON.parse(detail).error.code; } catch {}
+      throw Object.assign(new Error(message), { code });
     }
     App.chat.runId = res.headers.get('x-run-id');
     paintActions();
@@ -545,7 +620,8 @@ App.send = async function () {
     }
   } catch (error) {
     fail(error);
-    assistant.content = assistant.content || '（请求失败：' + error.message + '）';
+    if (!assistant.content) assistant.content = '（请求失败：' + error.message + '）';
+    assistant.done = true;
   } finally {
     App.chat.streaming = false;
     App.chat.runId = null;
@@ -559,25 +635,17 @@ function handleRunEvent(type, data) {
   const messages = App.chat.messages || [];
   const assistant = [...messages].reverse().find((message) => message.role === 'assistant' && !message.done);
   if (!assistant) return;
-  if (type === 'message.delta' && data.delta) {
-    assistant.content += data.delta;
-  } else if (type === 'message.completed' && data.text) {
-    assistant.content = data.text;
+  if (type === 'message.delta' && data.delta) assistant.content += data.delta;
+  else if (type === 'message.completed' && data.text) { assistant.content = data.text; assistant.done = true; }
+  else if (type === 'tool.started') messages.push({ role: 'tool', content: '▶ ' + data.name + ' ' + JSON.stringify(data.arguments || {}) });
+  else if (type === 'tool.completed') messages.push({ role: 'tool', content: '✓ ' + (data.name || 'tool') + ' → ' + String(data.content || '').slice(0, 400) });
+  else if (type === 'run.completed') { assistant.content = data.output || assistant.content; assistant.done = true; }
+  else if (type === 'run.failed') {
+    const detail = data.error?.details;
+    const stage = detail?.stage ? '[' + detail.stage + '] ' : '';
+    assistant.content = '（失败）' + stage + ((data.error && data.error.message) || '未知错误');
     assistant.done = true;
-  } else if (type === 'tool.started') {
-    messages.push({ role: 'tool', content: '▶ ' + data.name + ' ' + JSON.stringify(data.arguments || {}) });
-  } else if (type === 'tool.completed') {
-    messages.push({ role: 'tool', content: '✓ ' + (data.name || 'tool') + ' → ' + String(data.content || '').slice(0, 400) });
-  } else if (type === 'run.completed') {
-    assistant.content = data.output || assistant.content;
-    assistant.done = true;
-  } else if (type === 'run.failed') {
-    assistant.content = '（失败）' + ((data.error && data.error.message) || '未知错误');
-    assistant.done = true;
-  } else if (type === 'run.cancelled') {
-    assistant.content = assistant.content || '（已取消）';
-    assistant.done = true;
-  }
+  } else if (type === 'run.cancelled') { assistant.content = assistant.content || '（已取消）'; assistant.done = true; }
   renderThread();
 }
 
@@ -592,8 +660,7 @@ function paintActions() {
   const actions = document.getElementById('chatActions');
   if (!actions) return;
   actions.innerHTML = App.chat.streaming && App.chat.runId
-    ? '<button class="btn danger" onclick="App.cancel()">取消运行</button>'
-    : '';
+    ? '<button class="btn danger" onclick="App.cancel()">取消运行</button>' : '';
 }
 
 App.cancel = async function () {
@@ -604,189 +671,92 @@ App.cancel = async function () {
   } catch (error) { fail(error); }
 };
 
-async function loadSessions() {
-  if (!App.chat.agentId) return;
-  const sessions = await api('GET', '/v1/sessions?agent_id=' + encodeURIComponent(App.chat.agentId));
-  App.data.sessions = sessions.items;
-  const list = document.getElementById('sessionList');
-  if (list) {
-    list.innerHTML = sessions.items.length
-      ? sessions.items.map((session) =>
-          '<div class="session-item ' + (session.id === App.chat.sessionId ? 'active' : '') +
-          '" onclick="App.openSession(\'' + esc(session.id) + '\')">' +
-          '<span class="title small">' + esc(session.title || session.id.slice(0, 12)) + '</span>' +
-          '<span class="muted" style="font-size:11px">' + fmtTime(session.updated_at) + ' · ' + esc(session.status) + '</span></div>').join('')
-      : '<div class="muted small" style="padding:6px 2px">还没有会话</div>';
-  }
-}
-
-// ---- profiles -------------------------------------------------------------
-function renderProfiles() {
-  const profiles = App.data.profiles;
-  const models = App.data.models;
-  const skills = App.data.skills;
-  const mcp = App.data.mcp;
-  const list = profiles.length
-    ? profiles.map((profile) => {
-        const config = profile.config || {};
-        const model = models.find((item) => item.id === config.model_ref);
-        const skillNames = (config.skill_refs || []).map((id) => (skills.find((item) => item.id === id) || {}).name).filter(Boolean);
-        const mcpNames = (config.mcp_refs || []).map((id) => (mcp.find((item) => item.id === id) || {}).name).filter(Boolean);
-        return '<div class="list-item">' +
-          '<div class="grow">' +
-            '<div class="title">' + esc(profile.name) + ' <span class="muted small">v' + profile.current_version + '</span></div>' +
-            '<div class="muted small" style="margin-top:4px">' + esc(profile.description || '无描述') + '</div>' +
-            '<div class="row" style="margin-top:8px;gap:6px">' +
-              '<span class="tag accent">模型 ' + esc(model ? model.name : '—') + '</span>' +
-              skillNames.map((name) => '<span class="tag">Skill ' + esc(name) + '</span>').join('') +
-              mcpNames.map((name) => '<span class="tag">MCP ' + esc(name) + '</span>').join('') +
-              '<span class="tag">沙箱 ' + esc((config.sandbox_policy || {}).mode || 'workspace-write') + '</span>' +
-            '</div>' +
-          '</div>' +
-          '<button class="btn ghost" onclick="App.createAgent(\'' + esc(profile.id) + '\')">创建 Agent</button>' +
-          '<button class="btn ghost danger" onclick="App.deleteProfile(\'' + esc(profile.id) + '\')">删除</button>' +
-        '</div>';
-      }).join('')
-    : '<div class="empty">还没有 Agent Profile</div>';
-
-  const modelOptions = models.map((model) => option(model.id, model.name + ' · ' + model.model)).join('');
-  const skillChecks = skills.length
-    ? skills.map((skill) => '<label class="switch"><input type="checkbox" value="' + esc(skill.id) + '" data-skill /> ' +
-        esc(skill.name) + ' <span class="muted">v' + esc(skill.version) + '</span></label>').join('')
-    : '<span class="muted small">还没有 Skill，可先在 Skill 页上传</span>';
-  const mcpChecks = mcp.length
-    ? mcp.map((server) => '<label class="switch"><input type="checkbox" value="' + esc(server.id) + '" data-mcp /> ' +
-        esc(server.name) + ' <span class="muted">' + esc(server.transport) + '</span></label>').join('')
-    : '<span class="muted small">还没有 MCP Server</span>';
-
-  return '<h1>Agent Profile</h1><p class="sub">Profile 决定系统提示、模型、Skill、MCP 与沙箱策略；修改会生成新版本，已有 Agent 仍锁定旧版本。</p>' +
-    '<div class="split">' +
-      '<div class="card"><h2>新建 Profile</h2>' +
-        '<label class="field"><span>名称</span><input id="pfName" placeholder="assistant" /></label>' +
-        '<label class="field"><span>描述</span><input id="pfDesc" placeholder="可选" /></label>' +
-        '<label class="field"><span>模型</span><select id="pfModel">' + (modelOptions || '<option value="">（先创建模型）</option>') + '</select></label>' +
-        '<label class="field"><span>系统提示</span><textarea id="pfPrompt" placeholder="你是一个……"></textarea></label>' +
-        '<div class="field"><span>Skill</span><div id="pfSkills" style="display:flex;flex-direction:column;gap:6px">' + skillChecks + '</div></div>' +
-        '<div class="field"><span>MCP Server</span><div id="pfMcp" style="display:flex;flex-direction:column;gap:6px">' + mcpChecks + '</div></div>' +
-        '<label class="field"><span>沙箱</span><select id="pfSandbox">' +
-          option('workspace-write', 'workspace-write（默认）', true) +
-          option('read-only', 'read-only') +
-          option('danger-full-access', 'danger-full-access') +
-        '</select></label>' +
-        '<button class="btn primary" style="width:100%" onclick="App.createProfile()">创建 Profile</button>' +
-      '</div>' +
-      '<div class="card"><h2>已有 Profile</h2>' + list + '</div>' +
-    '</div>';
-}
-
-App.createProfile = async function () {
-  const name = document.getElementById('pfName').value.trim();
-  if (!name) { toast('请填写名称', 'err'); return; }
-  const modelRef = document.getElementById('pfModel').value;
-  if (!modelRef) { toast('请先创建模型并选择', 'err'); return; }
-  const skillRefs = [...document.querySelectorAll('[data-skill]:checked')].map((el) => el.value);
-  const mcpRefs = [...document.querySelectorAll('[data-mcp]:checked')].map((el) => el.value);
-  try {
-    await api('POST', '/v1/agent-profiles', {
-      name,
-      description: document.getElementById('pfDesc').value.trim(),
-      config: {
-        engine_type: 'harness',
-        system_prompt: document.getElementById('pfPrompt').value,
-        model_ref: modelRef,
-        skill_refs: skillRefs,
-        mcp_refs: mcpRefs,
-        sandbox_policy: { mode: document.getElementById('pfSandbox').value },
-      },
-    });
-    toast('Profile 已创建', 'ok');
-    await loadAll();
-    renderPage();
-  } catch (error) { fail(error); }
-};
-
-App.createAgent = async function (profileId) {
-  try {
-    const agent = await api('POST', '/v1/agents', { profile_id: profileId });
-    App.chat.agentId = agent.id;
-    App.chat.sessionId = null;
-    App.chat.messages = [];
-    toast('Agent 已创建，可直接聊天', 'ok');
-    await loadAll();
-    App.page = 'chat';
-    renderShell();
-    renderPage();
-  } catch (error) { fail(error); }
-};
-
-App.deleteProfile = async function (profileId) {
-  if (!confirm('删除这个 Profile？已有 Agent 会保留旧版本。')) return;
-  try {
-    await api('DELETE', '/v1/agent-profiles/' + profileId);
-    toast('已删除', 'ok');
-    await loadAll();
-    renderPage();
-  } catch (error) { fail(error); }
-};
-
 // ---- models ---------------------------------------------------------------
 const PRESETS = {
-  openai: { vendor: 'openai', api: 'openai-completions', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
   deepseek: { vendor: 'deepseek', api: 'openai-completions', base: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+  openai: { vendor: 'openai', api: 'openai-completions', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
   anthropic: { vendor: 'anthropic', api: 'anthropic-messages', base: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4-5' },
   responses: { vendor: 'openai', api: 'openai-responses', base: 'https://api.openai.com/v1', model: 'gpt-4.1-mini' },
-  relay: { vendor: 'relay', api: 'openai-completions', base: '', model: '' },
+  custom: { vendor: 'custom', api: 'openai-completions', base: '', model: '' },
 };
 
 function renderModels() {
-  const models = App.data.models;
-  const credentials = App.data.credentials;
+  const { models, credentials } = App.data;
+  const credentialOptions = credentials.map((credential) => option(credential.id, credential.name)).join('');
   const list = models.length
-    ? models.map((model) => '<div class="list-item">' +
-        '<div class="grow">' +
-          '<div class="title">' + esc(model.name) + ' <span class="tag accent">' + esc(model.model) + '</span></div>' +
-          '<div class="muted small mono" style="margin-top:4px">' + esc(model.base_url) + ' · ' + esc(model.api) + '</div>' +
-          '<div class="muted small" style="margin-top:4px">凭据：' +
-            (model.credential_id
-              ? esc((credentials.find((item) => item.id === model.credential_id) || {}).name || model.credential_id)
-              : '<span class="tag warn">未绑定 Key</span>') +
+    ? models.map((model) => {
+        const credential = credentials.find((item) => item.id === model.credential_id);
+        const probe = App.testing[model.id];
+        return '<div class="list-item" style="flex-wrap:wrap">' +
+          '<div class="grow">' +
+            '<div class="title">' + esc(model.name) + ' <span class="tag accent">' + esc(model.model) + '</span></div>' +
+            '<div class="muted small mono" style="margin-top:4px">' + esc(model.base_url) + ' · ' + esc(model.api) + '</div>' +
+            '<div class="muted small" style="margin-top:4px">凭据：' + (credential ? esc(credential.name) + (credential.metadata?.source ? ' · ' + esc(credential.metadata.source) : '') : '<span class="tag warn">未绑定 Key</span>') + '</div>' +
           '</div>' +
-        '</div>' +
-        '<button class="btn" onclick="App.testModel(\'' + esc(model.id) + '\', this)">测试连接</button>' +
-        '<button class="btn ghost danger" onclick="App.deleteModel(\'' + esc(model.id) + '\')">删除</button>' +
-      '</div>').join('')
-    : '<div class="empty">还没有模型提供商</div>';
-  const credentialOptions = credentials.length
-    ? credentials.map((credential) => option(credential.id, credential.name)).join('')
-    : '';
-  return '<h1>模型提供商</h1><p class="sub">填 API Key + Base URL + 模型名即可使用，无需改配置或重启。Key 加密保存，不回显、不写日志。</p>' +
+          '<button class="btn" onclick="App.testSavedModel(\'' + esc(model.id) + '\', this)">测试连接</button>' +
+          '<button class="btn" onclick="App.editModel(\'' + esc(model.id) + '\')">编辑</button>' +
+          '<button class="btn ghost danger" onclick="App.deleteResource(\'models\',\'' + esc(model.id) + '\',\'' + esc(model.name) + '\')">删除</button>' +
+          (probe ? renderProbe(probe) : '') +
+        '</div>';
+      }).join('')
+    : '<div class="empty">还没有模型</div>';
+
+  return '<h1>模型</h1><p class="sub">填你的 API Key、Base URL 和模型名即可。测试连接只用当前填写的值真实请求一次上游，不会回退到任何 mock。</p>' +
     '<div class="split">' +
-      '<div class="card"><h2>接入新模型</h2>' +
+      '<div class="card"><h2>' + (App.editingModelId ? '编辑模型' : '接入新模型') + '</h2>' +
         '<label class="field"><span>预设</span><select id="mdPreset" onchange="App.applyPreset(this.value)">' +
-          option('deepseek', 'DeepSeek 官方', true) + option('openai', 'OpenAI 兼容') +
+          option('deepseek', 'DeepSeek 官方', !App.editingModelId) + option('openai', 'OpenAI 兼容') +
           option('anthropic', 'Anthropic Messages') + option('responses', 'OpenAI Responses') +
-          option('relay', '自定义 / 中转站') +
+          option('custom', '自定义 / 中转站') +
         '</select></label>' +
-        '<label class="field"><span>显示名称</span><input id="mdName" placeholder="deepseek-chat" value="deepseek-chat" /></label>' +
-        '<label class="field"><span>模型 ID</span><input id="mdModel" placeholder="deepseek-chat" value="deepseek-chat" /></label>' +
-        '<label class="field"><span>Base URL</span><input id="mdBase" placeholder="https://api.deepseek.com/v1" value="https://api.deepseek.com/v1" /></label>' +
+        '<label class="field"><span>显示名称</span><input id="mdName" value="' + esc(App.modelDraft?.name ?? '') + '" placeholder="deepseek-chat" /></label>' +
+        '<label class="field"><span>模型 ID</span><input id="mdModel" value="' + esc(App.modelDraft?.model ?? '') + '" placeholder="deepseek-chat" /></label>' +
+        '<label class="field"><span>Base URL</span><input id="mdBase" value="' + esc(App.modelDraft?.base_url ?? '') + '" placeholder="https://api.deepseek.com/v1" /></label>' +
         '<label class="field"><span>协议</span><select id="mdApi">' +
           option('openai-completions', 'openai-completions', true) +
           option('anthropic-messages', 'anthropic-messages') +
           option('openai-responses', 'openai-responses') +
           option('mistral-conversations', 'mistral-conversations') +
         '</select></label>' +
-        '<label class="field"><span>API Key（凭据）</span><select id="mdCredential">' +
-          '<option value="">（不绑定 / 无需鉴权）</option>' + credentialOptions + '</select>' +
-          '<div class="help">还没有凭据？先去「凭据」页新建一个 api_key。</div></label>' +
+        '<label class="field"><span>已有凭据</span><select id="mdCredential"><option value="">（不绑定）</option>' + credentialOptions + '</select></label>' +
+        '<label class="field"><span>或直接填 API Key（仅用于本次测试，不落库）</span><input id="mdKey" type="password" placeholder="sk-..." autocomplete="off" />' +
+          '<div class="help">填在这里的 Key 只随「测试连接」发一次上游；要长期使用请先去「凭据」页保存，再在上面选择。</div></label>' +
         '<div class="grid2">' +
           '<label class="field"><span>上下文窗口</span><input id="mdCtx" value="128000" /></label>' +
           '<label class="field"><span>最大输出</span><input id="mdMax" value="8192" /></label>' +
         '</div>' +
-        '<button class="btn primary" style="width:100%" onclick="App.createModel()">保存模型</button>' +
+        '<div class="row">' +
+          '<button class="btn" style="flex:1" onclick="App.testDraftModel(this)">测试连接（当前表单）</button>' +
+          '<button class="btn primary" style="flex:1" onclick="App.saveModel()">' + (App.editingModelId ? '保存修改' : '保存模型') + '</button>' +
+        '</div>' +
+        (App.editingModelId ? '<button class="btn ghost" style="width:100%;margin-top:8px" onclick="App.cancelEditModel()">取消编辑</button>' : '') +
+        (App.testing.draft ? renderProbe(App.testing.draft) : '') +
       '</div>' +
       '<div class="card"><h2>已接入模型</h2>' + list + '</div>' +
     '</div>';
+}
+
+function renderProbe(result) {
+  const ok = result.ok;
+  const target = result.target || {};
+  const steps = (result.steps || []).map((step) =>
+    '<div class="probe-step"><span class="mark" style="color:' + (step.ok ? 'var(--ok)' : 'var(--err)') + '">' + (step.ok ? '✓' : '✕') + '</span>' +
+    '<span><b>' + esc(step.label) + '</b> ' + esc(step.detail) + '</span></div>').join('');
+  const upstream = result.upstream?.status
+    ? '<div class="probe-step"><span class="mark">↳</span><span>上游 HTTP ' + esc(result.upstream.status) +
+      (result.upstream.code ? ' · ' + esc(result.upstream.code) : '') +
+      (result.upstream.model ? ' · 返回模型 ' + esc(result.upstream.model) : '') + '</span></div>'
+    : '';
+  return '<div class="probe" style="width:100%">' +
+    '<div class="probe-head"><span class="tag ' + (ok ? 'ok' : 'err') + '">' + (ok ? '连接成功' : '连接失败') + '</span>' +
+      '<span class="muted">' + esc(target.endpoint || '') + '</span>' +
+      (target.local ? '<span class="tag warn">本机/内网地址</span>' : '') +
+      (result.latency_ms != null ? '<span class="muted">' + esc(result.latency_ms) + 'ms</span>' : '') +
+    '</div>' +
+    '<div class="probe-body">' + steps + upstream +
+      (ok && result.reply ? '<div class="code-box">回复片段：' + esc(result.reply) + '</div>' : '') +
+      (!ok && result.error ? '<div class="code-box" style="color:var(--err)">' + esc(result.error.code) + ': ' + esc(result.error.message) + '</div>' : '') +
+    '</div></div>';
 }
 
 App.applyPreset = function (key) {
@@ -795,51 +765,94 @@ App.applyPreset = function (key) {
   document.getElementById('mdBase').value = preset.base;
   document.getElementById('mdApi').value = preset.api;
   document.getElementById('mdModel').value = preset.model;
-  if (!document.getElementById('mdName').value) document.getElementById('mdName').value = preset.model || key;
+  document.getElementById('mdName').value = preset.model || key;
 };
 
-App.createModel = async function () {
-  const preset = PRESETS[document.getElementById('mdPreset').value] || {};
-  const body = {
-    name: document.getElementById('mdName').value.trim() || document.getElementById('mdModel').value.trim(),
-    vendor: preset.vendor || 'custom',
+function modelDraftFromForm() {
+  return {
+    name: document.getElementById('mdName').value.trim(),
     model: document.getElementById('mdModel').value.trim(),
     base_url: document.getElementById('mdBase').value.trim(),
     api: document.getElementById('mdApi').value,
     credential_id: document.getElementById('mdCredential').value || null,
+    api_key: document.getElementById('mdKey').value,
     context_window: Number(document.getElementById('mdCtx').value) || null,
     max_output: Number(document.getElementById('mdMax').value) || null,
   };
-  if (!body.model || !body.base_url) { toast('模型 ID 与 Base URL 必填', 'err'); return; }
+}
+
+App.testDraftModel = async function (button) {
+  const draft = modelDraftFromForm();
+  if (!draft.model || !draft.base_url) { toast('模型 ID 与 Base URL 必填', 'err'); return; }
+  button.disabled = true;
+  button.textContent = '测试中…';
   try {
-    await api('POST', '/v1/models', body);
-    toast('模型已保存，可用「测试连接」验证', 'ok');
-    await loadAll();
+    const result = await api('POST', '/v1/models/test', {
+      base_url: draft.base_url, api: draft.api, model: draft.model,
+      credential_id: draft.credential_id, api_key: draft.api_key || undefined,
+    });
+    App.testing.draft = result;
     renderPage();
-  } catch (error) { fail(error); }
+    toast(result.ok ? '连接成功（' + result.latency_ms + 'ms）' : '连接失败：' + result.error.message, result.ok ? 'ok' : 'err');
+  } catch (error) { fail(error); } finally {
+    button.disabled = false;
+    button.textContent = '测试连接（当前表单）';
+  }
 };
 
-App.testModel = async function (modelId, button) {
+App.testSavedModel = async function (modelId, button) {
   button.disabled = true;
   button.textContent = '测试中…';
   try {
     const result = await api('POST', '/v1/models/' + modelId + '/test');
-    if (result.ok) toast('连接成功 · ' + result.latency_ms + 'ms · ' + (result.reply || '').slice(0, 60), 'ok');
-    else toast('连接失败 · ' + (result.error ? result.error.message : '未知错误'), 'err');
+    App.testing[modelId] = result;
+    renderPage();
+    toast(result.ok ? '连接成功（' + result.latency_ms + 'ms）' : '连接失败：' + result.error.message, result.ok ? 'ok' : 'err');
   } catch (error) { fail(error); } finally {
     button.disabled = false;
     button.textContent = '测试连接';
   }
 };
 
-App.deleteModel = async function (modelId) {
-  if (!confirm('删除这个模型？')) return;
+App.saveModel = async function () {
+  const draft = modelDraftFromForm();
+  if (!draft.name || !draft.model || !draft.base_url) { toast('名称、模型 ID、Base URL 必填', 'err'); return; }
+  const payload = {
+    name: draft.name, model: draft.model, base_url: draft.base_url, api: draft.api,
+    credential_id: draft.credential_id, context_window: draft.context_window, max_output: draft.max_output,
+  };
   try {
-    await api('DELETE', '/v1/models/' + modelId);
-    toast('已删除', 'ok');
+    if (App.editingModelId) {
+      const updated = await api('PATCH', '/v1/models/' + App.editingModelId, payload);
+      toast('已保存，' + (updated.affected_profiles?.length ? '影响的配置：' + updated.affected_profiles.map((item) => item.name).join('、') : '新会话立即生效'), 'ok');
+      App.editingModelId = null;
+    } else {
+      await api('POST', '/v1/models', payload);
+      toast('模型已保存，可点「测试连接」验证', 'ok');
+    }
+    App.modelDraft = null;
+    App.testing.draft = null;
     await loadAll();
     renderPage();
   } catch (error) { fail(error); }
+};
+
+App.editModel = function (modelId) {
+  const model = App.data.models.find((item) => item.id === modelId);
+  if (!model) return;
+  App.editingModelId = modelId;
+  App.modelDraft = { name: model.name, model: model.model, base_url: model.base_url };
+  renderPage();
+  document.getElementById('mdApi').value = model.api;
+  document.getElementById('mdCredential').value = model.credential_id || '';
+  if (model.context_window) document.getElementById('mdCtx').value = model.context_window;
+  if (model.max_output) document.getElementById('mdMax').value = model.max_output;
+};
+
+App.cancelEditModel = function () {
+  App.editingModelId = null;
+  App.modelDraft = null;
+  renderPage();
 };
 
 // ---- skills ---------------------------------------------------------------
@@ -856,16 +869,15 @@ function renderSkills() {
         return '<div class="list-item"><div class="grow">' +
           '<div class="title">' + esc(name) + ' <span class="tag accent">v' + esc(latest.version) + '</span></div>' +
           '<div class="muted small" style="margin-top:4px">' + esc(latest.description || '无描述') + '</div>' +
-          '<div class="muted mono small" style="margin-top:4px">' + esc(latest.path) + '</div>' +
           '<div class="row" style="margin-top:6px;gap:6px">' +
-            versions.map((item) => '<span class="tag">v' + esc(item.version) + ' · ' + esc((item.metadata || {}).source || 'dir') + '</span>').join('') +
+            versions.map((item) => '<span class="tag">v' + esc(item.version) + ' · ' + esc(item.metadata?.source || 'dir') + '</span>').join('') +
           '</div></div>' +
-          versions.map((item) => '<button class="btn ghost danger" onclick="App.deleteSkill(\'' + esc(item.id) + '\')">删 v' + esc(item.version) + '</button>').join('') +
+          versions.map((item) => '<button class="btn ghost danger" onclick="App.deleteResource(\'skills\',\'' + esc(item.id) + '\',\'' + esc(item.name) + ' v' + esc(item.version) + '\')">删 v' + esc(item.version) + '</button>').join('') +
         '</div>';
       }).join('')
     : '<div class="empty">还没有 Skill</div>';
 
-  return '<h1>Skill</h1><p class="sub">上传目录或 zip 包，平台解析 SKILL.md 元数据、按版本入库，并在执行时拷贝进 Worker 的技能目录。</p>' +
+  return '<h1>Skill</h1><p class="sub">上传目录或 zip 包，平台解析 SKILL.md 元数据并按版本保存；聊天时勾选即可生效。仅当前账号可见。</p>' +
     '<div class="split">' +
       '<div class="card"><h2>上传 Skill</h2>' +
         '<label class="field"><span>版本</span><input id="skVersion" value="1.0.0" /></label>' +
@@ -875,7 +887,7 @@ function renderSkills() {
         '<label class="field"><span>或上传 zip 包</span><input id="skZip" type="file" accept=".zip" /></label>' +
         '<button class="btn" style="width:100%" onclick="App.uploadSkillZip()">上传 zip</button>' +
         '<div style="height:1px;background:var(--line);margin:18px 0"></div>' +
-        '<label class="field"><span>或登记服务器本地目录</span><input id="skPath" placeholder="D:/skills/my-skill" /></label>' +
+        '<label class="field"><span>或登记本机目录</span><input id="skPath" placeholder="D:/skills/my-skill" /></label>' +
         '<button class="btn" style="width:100%" onclick="App.registerSkillPath()">登记目录</button>' +
       '</div>' +
       '<div class="card"><h2>已注册 Skill</h2>' + list + '</div>' +
@@ -883,8 +895,7 @@ function renderSkills() {
 }
 
 App.uploadSkillDir = async function () {
-  const input = document.getElementById('skDir');
-  const files = [...(input.files || [])];
+  const files = [...(document.getElementById('skDir').files || [])];
   if (!files.length) { toast('请选择一个目录', 'err'); return; }
   try {
     const payload = [];
@@ -900,25 +911,17 @@ App.uploadSkillDir = async function () {
 };
 
 App.uploadSkillZip = async function () {
-  const input = document.getElementById('skZip');
-  const file = (input.files || [])[0];
+  const file = (document.getElementById('skZip').files || [])[0];
   if (!file) { toast('请选择 zip 文件', 'err'); return; }
   try {
     const version = document.getElementById('skVersion').value.trim();
-    const query = version ? '?version=' + encodeURIComponent(version) : '';
-    const res = await fetch('/v1/skills/upload' + query, {
+    const res = await fetch('/v1/skills/upload' + (version ? '?version=' + encodeURIComponent(version) : ''), {
       method: 'POST',
-      headers: {
-        'content-type': 'application/zip',
-        authorization: 'Bearer ' + (boot.token || ''),
-        'x-tenant-id': App.ctx.tenantId,
-        'x-application-id': App.ctx.applicationId,
-        'x-principal-id': App.ctx.principalId,
-      },
+      headers: { 'content-type': 'application/zip', authorization: 'Bearer ' + App.auth.token },
       body: await file.arrayBuffer(),
     });
     const json = await res.json();
-    if (!res.ok) throw Object.assign(new Error(json.error.message), { code: json.error.code });
+    if (!res.ok) throw Object.assign(new Error(json.error.message), { code: json.error.code, details: json.error.details });
     toast('Skill ' + json.name + '@' + json.version + ' 已上传', 'ok');
     await loadAll();
     renderPage();
@@ -936,37 +939,25 @@ App.registerSkillPath = async function () {
   } catch (error) { fail(error); }
 };
 
-App.deleteSkill = async function (skillId) {
-  if (!confirm('删除这个版本？')) return;
-  try {
-    await api('DELETE', '/v1/skills/' + skillId);
-    toast('已删除', 'ok');
-    await loadAll();
-    renderPage();
-  } catch (error) { fail(error); }
-};
-
 // ---- mcp ------------------------------------------------------------------
 function renderMcp() {
-  const servers = App.data.mcp;
-  const credentials = App.data.credentials;
-  const list = servers.length
-    ? servers.map((server) => {
+  const { mcp, credentials } = App.data;
+  const credentialOptions = credentials.map((credential) => option(credential.id, credential.name)).join('');
+  const list = mcp.length
+    ? mcp.map((server) => {
         const tools = server.tools || [];
         const allowed = tools.filter((tool) => tool.enabled !== false).length;
         return '<div class="card" style="margin-bottom:12px">' +
           '<div class="row" style="justify-content:space-between">' +
-            '<div>' +
-              '<div class="title">' + esc(server.name) + ' <span class="tag accent">' + esc(server.transport) + '</span>' +
-                (server.auth && server.auth.type !== 'none' ? ' <span class="tag">认证 ' + esc(server.auth.type) + '</span>' : '') + '</div>' +
+            '<div><div class="title">' + esc(server.name) + ' <span class="tag accent">' + esc(server.transport) + '</span>' +
+              (server.auth && server.auth.type !== 'none' ? ' <span class="tag">认证 ' + esc(server.auth.type) + '</span>' : '') + '</div>' +
               '<div class="muted mono small" style="margin-top:4px">' +
-                esc(server.transport === 'stdio' ? (server.config.command + ' ' + (server.config.args || []).join(' ')) : server.config.url) +
-              '</div>' +
+                esc(server.transport === 'stdio' ? (server.config.command + ' ' + (server.config.args || []).join(' ')) : server.config.url) + '</div>' +
               '<div class="muted small" style="margin-top:4px">工具授权 ' + allowed + '/' + tools.length + '</div>' +
             '</div>' +
             '<div class="row">' +
               '<button class="btn" onclick="App.discoverMcp(\'' + esc(server.id) + '\', this)">发现工具</button>' +
-              '<button class="btn ghost danger" onclick="App.deleteMcp(\'' + esc(server.id) + '\')">删除</button>' +
+              '<button class="btn ghost danger" onclick="App.deleteResource(\'mcp-servers\',\'' + esc(server.id) + '\',\'' + esc(server.name) + '\')">删除</button>' +
             '</div>' +
           '</div>' +
           (tools.length ? renderToolAuth(server) : '<div class="muted small" style="margin-top:10px">尚未发现工具，点击「发现工具」连接真实 MCP Server。</div>') +
@@ -974,16 +965,12 @@ function renderMcp() {
       }).join('')
     : '<div class="empty">还没有 MCP Server</div>';
 
-  const credentialOptions = credentials.length
-    ? credentials.map((credential) => option(credential.id, credential.name)).join('')
-    : '';
-  return '<h1>MCP Server</h1><p class="sub">支持 stdio 与本机/远端 streamable HTTP；认证支持 OAuth2 / Bearer / API Key / 自定义 Header / 无认证，凭据独立加密管理。</p>' +
+  return '<h1>MCP Server</h1><p class="sub">支持 stdio 与 streamable HTTP；认证可用 OAuth2 / Bearer / API Key / 自定义 Header，凭据单独加密保存。仅当前账号可见。</p>' +
     '<div class="split">' +
       '<div class="card"><h2>接入 MCP Server</h2>' +
         '<label class="field"><span>名称</span><input id="mcpName" placeholder="my-tools" /></label>' +
         '<label class="field"><span>传输</span><select id="mcpTransport" onchange="App.mcpTransportChange()">' +
-          option('stdio', 'stdio（子进程）', true) + option('http', 'streamable HTTP') +
-        '</select></label>' +
+          option('stdio', 'stdio（子进程）', true) + option('http', 'streamable HTTP') + '</select></label>' +
         '<div id="mcpStdioFields">' +
           '<label class="field"><span>命令</span><input id="mcpCommand" placeholder="node" /></label>' +
           '<label class="field"><span>参数（JSON 数组或空格分隔）</span><input id="mcpArgs" placeholder="[\"D:/mcp/server.mjs\"]" /></label>' +
@@ -995,15 +982,14 @@ function renderMcp() {
         '</div>' +
         '<label class="field"><span>认证方式</span><select id="mcpAuthType" onchange="App.mcpAuthChange()">' +
           option('none', '无认证', true) + option('api_key', 'API Key') + option('bearer', 'Bearer Token') +
-          option('custom_header', '自定义 Header') + option('oauth2', 'OAuth2 Access Token') +
-        '</select></label>' +
+          option('custom_header', '自定义 Header') + option('oauth2', 'OAuth2 Access Token') + '</select></label>' +
         '<div id="mcpAuthFields" style="display:none">' +
           '<label class="field"><span>凭据</span><select id="mcpCredential"><option value="">（先创建凭据）</option>' + credentialOptions + '</select></label>' +
           '<label class="field"><span>注入位置</span><input id="mcpInject" placeholder="stdio 用环境变量名，HTTP 用 Header 名" /></label>' +
         '</div>' +
         '<button class="btn primary" style="width:100%" onclick="App.createMcp()">保存并连接</button>' +
       '</div>' +
-      '<div><div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0;font-size:15px">已接入 MCP Server</h2></div>' + list + '</div>' +
+      '<div>' + list + '</div>' +
     '</div>';
 }
 
@@ -1013,8 +999,7 @@ function renderToolAuth(server) {
       '<div class="tool-row"><div class="grow">' +
         '<div class="title small mono">' + esc(tool.name) + '</div>' +
         '<div class="muted small">' + esc(tool.description || '无描述') + '</div>' +
-      '</div>' +
-      '<label class="switch"><input type="checkbox" data-mcptool="' + esc(server.id) + '" value="' + esc(tool.name) + '"' +
+      '</div><label class="switch"><input type="checkbox" data-mcptool="' + esc(server.id) + '" value="' + esc(tool.name) + '"' +
         (tool.enabled !== false ? ' checked' : '') + '/> 授权</label></div>').join('') +
     '<div class="row" style="justify-content:flex-end;margin-top:10px">' +
       '<button class="btn primary" onclick="App.saveToolAuth(\'' + esc(server.id) + '\')">保存授权</button>' +
@@ -1063,11 +1048,8 @@ App.createMcp = async function () {
         if (transport === 'stdio') body.auth.env_var = inject;
         else body.auth.header_name = inject;
       }
-    } else {
-      body.auth = { type: 'none' };
-    }
+    } else body.auth = { type: 'none' };
     const created = await api('POST', '/v1/mcp-servers', body);
-    toast('MCP Server 已保存，正在发现工具…', 'ok');
     await loadAll();
     renderPage();
     await App.discoverMcp(created.id);
@@ -1098,43 +1080,33 @@ App.saveToolAuth = async function (serverId) {
   } catch (error) { fail(error); }
 };
 
-App.deleteMcp = async function (serverId) {
-  if (!confirm('删除这个 MCP Server？')) return;
-  try {
-    await api('DELETE', '/v1/mcp-servers/' + serverId);
-    toast('已删除', 'ok');
-    await loadAll();
-    renderPage();
-  } catch (error) { fail(error); }
-};
-
 // ---- credentials ----------------------------------------------------------
 function renderCredentials() {
-  const credentials = App.data.credentials;
+  const { credentials, models, mcp } = App.data;
   const used = {};
-  for (const model of App.data.models) if (model.credential_id) used[model.credential_id] = (used[model.credential_id] || 0) + 1;
-  for (const server of App.data.mcp) {
+  for (const model of models) if (model.credential_id) used[model.credential_id] = (used[model.credential_id] || 0) + 1;
+  for (const server of mcp) {
     const id = server.auth && server.auth.credential_id;
     if (id) used[id] = (used[id] || 0) + 1;
   }
   const list = credentials.length
     ? credentials.map((credential) => '<div class="list-item">' +
         '<div class="grow"><div class="title">' + esc(credential.name) + ' <span class="tag">' + esc(credential.kind) + '</span></div>' +
-        '<div class="muted small mono" style="margin-top:4px">' + esc(credential.id) + '</div>' +
         '<div class="muted small" style="margin-top:4px">创建于 ' + fmtTime(credential.created_at) +
           (used[credential.id] ? ' · 被 ' + used[credential.id] + ' 处引用' : ' · 未引用') + '</div></div>' +
-        '<button class="btn ghost danger" onclick="App.deleteCredential(\'' + esc(credential.id) + '\')">删除</button>' +
+        '<button class="btn" onclick="App.rotateCredential(\'' + esc(credential.id) + '\',\'' + esc(credential.name) + '\')">更换密钥</button>' +
+        '<button class="btn ghost danger" onclick="App.deleteResource(\'credentials\',\'' + esc(credential.id) + '\',\'' + esc(credential.name) + '\')">删除</button>' +
       '</div>').join('')
     : '<div class="empty">还没有凭据</div>';
 
-  return '<h1>凭据</h1><p class="sub">所有密钥使用 AES-GCM 加密存储，接口只返回元信息；不会回显明文，也不会写进 Worker 配置或日志。</p>' +
+  return '<h1>凭据</h1><p class="sub">密钥使用 AES-GCM 加密存储，接口只返回元信息，不回显明文、不进日志。</p>' +
     '<div class="split">' +
       '<div class="card"><h2>新建凭据</h2>' +
         '<label class="field"><span>名称</span><input id="crName" placeholder="deepseek-key" /></label>' +
         '<label class="field"><span>类型</span><input id="crKind" value="api_key" /></label>' +
         '<label class="field"><span>密钥</span><input id="crValue" type="password" placeholder="sk-..." autocomplete="off" /></label>' +
         '<button class="btn primary" style="width:100%" onclick="App.createCredential()">保存凭据</button>' +
-        '<div class="field help" style="margin-top:12px">保存后在「模型提供商」或「MCP Server」里选择即可。</div>' +
+        '<div class="field help" style="margin-top:12px">保存后在「模型」或「MCP Server」里选择使用。</div>' +
       '</div>' +
       '<div class="card"><h2>已有凭据</h2>' + list + '</div>' +
     '</div>';
@@ -1153,11 +1125,105 @@ App.createCredential = async function () {
   } catch (error) { fail(error); }
 };
 
-App.deleteCredential = async function (credentialId) {
-  if (!confirm('删除这个凭据？被模型或 MCP 引用时会拒绝。')) return;
+App.rotateCredential = async function (credentialId, name) {
+  const value = prompt('输入「' + name + '」的新密钥（只会加密保存，不会回显）');
+  if (!value) return;
   try {
-    await api('DELETE', '/v1/credentials/' + credentialId);
-    toast('已删除', 'ok');
+    await api('PATCH', '/v1/credentials/' + credentialId, { value });
+    toast('密钥已更新，引用它的模型下次请求即生效', 'ok');
+    await loadAll();
+    renderPage();
+  } catch (error) { fail(error); }
+};
+
+// ---- users ----------------------------------------------------------------
+async function loadUsers() {
+  const result = await api('GET', '/v1/users');
+  App.users = result.items;
+  const list = document.getElementById('userList');
+  if (!list) return;
+  list.innerHTML = App.users.map((user) => {
+    const current = App.auth.user.id === user.id;
+    return '<div class="list-item"><div class="grow">' +
+      '<div class="title">' + esc(user.display_name || user.username) + ' <span class="muted small">@' + esc(user.username) + '</span>' +
+        (current ? ' <span class="tag ok">当前登录</span>' : '') + '</div>' +
+      '<div class="muted small" style="margin-top:4px">创建于 ' + fmtTime(user.created_at) +
+        (user.last_login_at ? ' · 上次登录 ' + fmtTime(user.last_login_at) : '') + '</div></div>' +
+      (current ? '' : '<button class="btn" onclick="App.switchUser(\'' + esc(user.username) + '\')">切换到该用户</button>') +
+    '</div>';
+  }).join('');
+}
+
+function renderUsers() {
+  return '<h1>用户</h1><p class="sub">每个用户拥有独立的空间：模型、Skill、MCP Server、凭据和会话互相看不到。新建的用户从空配置开始。</p>' +
+    '<div class="split">' +
+      '<div class="card"><h2>新建用户</h2>' +
+        '<label class="field"><span>用户名</span><input id="usUsername" placeholder="alice" /></label>' +
+        '<label class="field"><span>显示名称</span><input id="usDisplay" placeholder="Alice" /></label>' +
+        '<label class="field"><span>密码</span><input id="usPassword" type="password" placeholder="至少 6 位" /></label>' +
+        '<button class="btn primary" style="width:100%" onclick="App.createUser()">创建用户</button>' +
+        '<div class="field help" style="margin-top:12px">创建后请把用户名和密码交给对方；登录身份由服务端签发的 token 校验。</div>' +
+      '</div>' +
+      '<div class="card"><h2>全部用户</h2><div id="userList"><div class="empty">加载中…</div></div></div>' +
+    '</div>';
+}
+
+App.createUser = async function () {
+  const username = document.getElementById('usUsername').value.trim();
+  const password = document.getElementById('usPassword').value;
+  if (!username || !password) { toast('用户名与密码必填', 'err'); return; }
+  try {
+    await api('POST', '/v1/users', {
+      username, password,
+      display_name: document.getElementById('usDisplay').value.trim() || undefined,
+    });
+    toast('用户已创建', 'ok');
+    await loadUsers();
+  } catch (error) { fail(error); }
+};
+
+// ---- delete with impact ---------------------------------------------------
+App.deleteResource = async function (collection, id, label) {
+  try {
+    await api('DELETE', '/v1/' + collection + '/' + id);
+    toast('已删除「' + label + '」', 'ok');
+    await loadAll();
+    renderPage();
+  } catch (error) {
+    if (error.status === 409 && error.details?.references?.length) {
+      showForceDelete(collection, id, label, error);
+      return;
+    }
+    fail(error);
+  }
+};
+
+function showForceDelete(collection, id, label, error) {
+  const refs = error.details.references;
+  document.getElementById('modalRoot').innerHTML =
+    '<div class="modal-backdrop" onclick="if(event.target===this)App.closeModal()">' +
+      '<div class="modal">' +
+        '<h3>「' + esc(label) + '」仍在使用中</h3>' +
+        '<div class="body">' + esc(error.message) +
+          '<ul>' + refs.map((item) => '<li>' + esc(item.label || item.kind) + '：' + esc(item.name) + '</li>').join('') + '</ul>' +
+          '<div style="margin-top:10px">' + esc(error.details.hint || '') + '</div>' +
+        '</div>' +
+        '<div class="row" style="justify-content:flex-end">' +
+          '<button class="btn" onclick="App.closeModal()">取消</button>' +
+          '<button class="btn danger" onclick="App.forceDelete(\'' + collection + '\',\'' + id + '\',\'' + esc(label) + '\')">仍要删除</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+}
+
+App.closeModal = function () { document.getElementById('modalRoot').innerHTML = ''; };
+
+App.forceDelete = async function (collection, id, label) {
+  App.closeModal();
+  try {
+    const result = await api('DELETE', '/v1/' + collection + '/' + id + '?force=1');
+    const affected = result.affected || result.affected_profiles || [];
+    toast('已删除「' + label + '」' + (affected.length ? '，' + affected.length + ' 处引用需要修复' : ''), 'ok');
     await loadAll();
     renderPage();
   } catch (error) { fail(error); }
@@ -1165,19 +1231,24 @@ App.deleteCredential = async function (credentialId) {
 
 // ---- boot -----------------------------------------------------------------
 (async function bootConsole() {
-  App.ctx = loadCtx();
-  renderShell();
+  App.auth = loadAuth();
+  if (!App.auth) { renderLogin(); return; }
   try {
-    await loadAll();
-    await loadSessions();
-  } catch (error) {
-    fail(error);
-    document.getElementById('main').innerHTML =
-      '<h1>无法连接</h1><p class="sub">请确认 Runtime 服务已启动，且页面里的 token 与服务端 PLATFORM_TOKEN 一致。</p>' +
-      '<div class="card"><div class="code-box">' + esc(error && error.message) + '</div></div>';
+    const me = await api('GET', '/v1/auth/me');
+    App.auth.user = me.user;
+    App.auth.context = me.context;
+    saveAuth();
+  } catch {
+    renderLogin();
     return;
   }
-  renderPage();
+  render();
+  try {
+    await loadAll();
+    renderPage();
+  } catch (error) {
+    fail(error);
+  }
 })();
 </script>
 </body>

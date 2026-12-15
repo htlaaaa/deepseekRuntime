@@ -121,9 +121,13 @@ export function turnFailure(events) {
     const reason = event.data?.reason
     if (reason?.kind === 'error') {
       const detail = reason.error ?? {}
+      const upstreamStatus = Number(detail.status) || null
       return {
         code: detail.code ?? 'UPSTREAM_ERROR',
-        message: String(detail.message ?? 'model request failed'),
+        message: upstreamStatus
+          ? `模型请求失败（HTTP ${upstreamStatus}）：${detail.message ?? 'no upstream message'}`
+          : String(detail.message ?? 'model request failed'),
+        details: { stage: 'llm_request', upstream_status: upstreamStatus, upstream_code: detail.code ?? null },
       }
     }
     if (reason?.kind === 'aborted') {

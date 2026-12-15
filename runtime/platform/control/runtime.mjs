@@ -93,13 +93,23 @@ export class RuntimeService {
     } else if (typeof body.profile_id === 'string' && body.profile_id.trim()) {
       const agent = await this.agents.create(ctx, { profile_id: body.profile_id.trim(), name: body.agent_name })
       agentRow = this.store.getAgentRow(ctx.tenant_id, agent.id)
+    } else if (typeof body.model_ref === 'string' && body.model_ref.trim()) {
+      // Chat-first flow: model + optional skills/MCP chosen in the chat page.
+      const agent = await this.agents.ensureChatAgent(ctx, {
+        model_ref: body.model_ref.trim(),
+        skill_refs: Array.isArray(body.skill_refs) ? body.skill_refs : [],
+        mcp_refs: Array.isArray(body.mcp_refs) ? body.mcp_refs : [],
+      })
+      agentRow = this.store.getAgentRow(ctx.tenant_id, agent.id)
     } else {
-      throw new PlatformError('VALIDATION_ERROR', 'agent_id or profile_id is required', 400, { field: 'agent_id' })
+      throw new PlatformError('VALIDATION_ERROR', 'agent_id, profile_id or model_ref is required', 400, { field: 'agent_id' })
     }
     const id = newId('ses')
     const now = nowIso()
     const engineSessionId = newEngineSessionId()
-    const title = typeof body.title === 'string' ? body.title : ''
+    const title = typeof body.title === 'string' && body.title.trim()
+      ? body.title.trim()
+      : (typeof body.model_name === 'string' ? body.model_name.trim() : '')
     this.store.insertSession({
       id,
       tenant_id: ctx.tenant_id,

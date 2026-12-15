@@ -5,6 +5,7 @@ import { constants as fsConstants } from 'node:fs'
 import { PlatformError } from '../lib/errors.mjs'
 import { newId, nowIso, safeSegment } from '../lib/ids.mjs'
 import { requireOwner } from './auth.mjs'
+import { assertDeletable, describeReferences } from './references.mjs'
 import { extractZip } from '../lib/zip.mjs'
 import { discoverTools } from '../lib/mcp-transport.mjs'
 import { probeModel } from '../lib/llm-probe.mjs'
@@ -80,14 +81,42 @@ export class CredentialManager {
     return requireOwner(this.store.getCredential(ctx.tenant_id, id), ctx, { code: 'CREDENTIAL_NOT_FOUND' })
   }
 
-  delete(ctx, id) {
-    this.get(ctx, id)
-    const refs = this.store.findBindingsForResource(ctx.tenant_id, 'credential', id)
-    if (refs.length) {
-      throw new PlatformError('RESOURCE_IN_USE', 'credential is referenced by a model or MCP server', 409)
+  /** Rotate the secret / rename in place; referencing models and MCP servers pick it up on next use. */
+  update(ctx, id, body) {
+    const existing = this.get(ctx, id)
+    const name = body.name === undefined ? existing.name : requireString(body.name, 'name')
+    const kind = body.kind === undefined ? existing.kind : requireString(body.kind, 'kind')
+    if (body.value === undefined) {
+      throw new PlatformError('VALIDATION_ERROR', 'value is required to rotate a credential', 400, { field: 'value' })
     }
+    const metadata = body.metadata === undefined ? existing.metadata : optionalObject(body.metadata, 'metadata')
+    const updated = this.store.updateCredentialRow(ctx.tenant_id, id, {
+      name,
+      kind,
+      metadata,
+      secret_enc: this.cipher.encrypt(body.value),
+      updated_at: nowIso(),
+    })
+    return {
+      ...updated,
+      note: '已重新加密保存；引用该凭据的模型 / MCP Server 在下一次请求时使用新值。',
+    }
+  }
+
+  delete(ctx, id, { force = false } = {}) {
+    const row = this.get(ctx, id)
+    const references = assertDeletable({
+      store: this.store,
+      tenantId: ctx.tenant_id,
+      resourceType: 'credential',
+      resourceId: id,
+      label: `凭据「${row.name}」`,
+      consequence: '强制删除后，引用它的模型会发生「凭据缺失」错误、MCP Server 会鉴权失败，需要重新绑定凭据。',
+      force,
+    })
     this.store.deleteCredential(ctx.tenant_id, id)
-    return { deleted: true, id }
+    this.store.deleteBindingsForOwner(ctx.tenant_id, 'credential', id)
+    return { deleted: true, id, force, affected: references }
   }
 
   resolveSecret(tenantId, id) {
@@ -172,10 +201,118 @@ export class ModelManager {
     return created
   }
 
-  /** One real non-streaming completion against the tenant's provider. */
+  /**
+   * Probe the saved record: only its own base_url/model/api/credential are
+   * used. Nothing is mocked and nothing is defaulted.
+   */
   async test(ctx, id) {
     const row = this.get(ctx, id)
-    return probeModel(this.resolveForExecution(ctx.tenant_id, row))
+    const credential = row.credential_id ? this.store.getCredential(ctx.tenant_id, row.credential_id) : null
+    if (row.credential_id && !credential) {
+      throw new PlatformError(
+        'MODEL_CREDENTIAL_MISSING',
+        `模型「${row.name}」绑定的凭据（${row.credential_id}）已被删除，请到「模型提供商」重新绑定 API Key 后再测试`,
+        409,
+        { model_id: row.id, credential_id: row.credential_id },
+      )
+    }
+    const spec = this.resolveForExecution(ctx.tenant_id, row)
+    const result = await probeModel({
+      ...spec,
+      credential: credential
+        ? { id: credential.id, name: credential.name, source: (credential.metadata || {}).source || 'tenant credential' }
+        : null,
+    })
+    return { ...result, persisted: true, model_id: row.id, model_name: row.name }
+  }
+
+  /**
+   * Probe the values currently typed into the console form without saving
+   * anything. `api_key` is used for this single request only and is never
+   * persisted, logged or echoed back.
+   */
+  async probeDraft(ctx, body) {
+    const baseUrl = String(body.base_url ?? '').trim().replace(/\/+$/, '')
+    const modelName = String(body.model ?? '').trim()
+    const api = typeof body.api === 'string' && body.api.trim() ? body.api.trim() : 'openai-completions'
+    if (!PROVIDER_APIS.has(api)) {
+      throw new PlatformError('VALIDATION_ERROR', `api must be one of ${[...PROVIDER_APIS].join(', ')}`, 400, { field: 'api' })
+    }
+    if (!baseUrl || !modelName) {
+      throw new PlatformError('VALIDATION_ERROR', 'base_url 与 model 必填', 400, { field: !baseUrl ? 'base_url' : 'model' })
+    }
+    try {
+      const parsed = new URL(baseUrl)
+      if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('protocol')
+    } catch {
+      throw new PlatformError('VALIDATION_ERROR', 'base_url 必须是合法的 http(s) 地址', 400, { field: 'base_url' })
+    }
+    let apiKey = typeof body.api_key === 'string' ? body.api_key : ''
+    let credential = null
+    if (body.credential_id) {
+      const credentialId = requireString(body.credential_id, 'credential_id')
+      const row = this.store.getCredential(ctx.tenant_id, credentialId)
+      if (!row) throw new PlatformError('VALIDATION_ERROR', '所选凭据不存在于当前租户', 400, { field: 'credential_id' })
+      const resolved = this.credentials.resolveString(ctx.tenant_id, credentialId)
+      apiKey = apiKey || resolved
+      credential = { id: row.id, name: row.name, source: (row.metadata || {}).source || 'tenant credential' }
+    }
+    const result = await probeModel({ base_url: baseUrl, api, model: modelName, api_key: apiKey, credential })
+    return { ...result, persisted: false }
+  }
+
+  /** Edit the record in place: profiles reference it by id, so this is live. */
+  update(ctx, id, body) {
+    const existing = this.get(ctx, id)
+    const name = body.name === undefined ? existing.name : requireString(body.name, 'name')
+    const modelName = body.model === undefined ? existing.model : requireString(body.model, 'model')
+    const baseUrl = (body.base_url === undefined ? existing.base_url : requireString(body.base_url, 'base_url')).replace(/\/+$/, '')
+    try {
+      const parsed = new URL(baseUrl)
+      if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('protocol')
+    } catch {
+      throw new PlatformError('VALIDATION_ERROR', 'base_url must be a valid http(s) URL', 400, { field: 'base_url' })
+    }
+    const api = body.api === undefined ? existing.api : String(body.api || '').trim()
+    if (!PROVIDER_APIS.has(api)) {
+      throw new PlatformError('VALIDATION_ERROR', `api must be one of ${[...PROVIDER_APIS].join(', ')}`, 400, { field: 'api' })
+    }
+    let credentialId = existing.credential_id
+    if (body.credential_id !== undefined) {
+      credentialId = body.credential_id ? requireString(body.credential_id, 'credential_id') : null
+      if (credentialId && !this.store.getCredential(ctx.tenant_id, credentialId)) {
+        throw new PlatformError('VALIDATION_ERROR', 'credential_id does not exist in this tenant', 400, { field: 'credential_id' })
+      }
+    }
+    const parameters = body.parameters === undefined
+      ? existing.parameters
+      : { ...optionalObject(body.parameters, 'parameters'), vendor: (existing.parameters || {}).vendor ?? 'custom' }
+    if (body.vendor !== undefined && body.vendor) parameters.vendor = String(body.vendor)
+    const now = nowIso()
+    const updated = this.store.updateModelRow(ctx.tenant_id, id, {
+      name,
+      model: modelName,
+      base_url: baseUrl,
+      api,
+      credential_id: credentialId,
+      context_window: body.context_window === undefined ? existing.context_window : (Number(body.context_window) || null),
+      max_output: body.max_output === undefined ? existing.max_output : (Number(body.max_output) || null),
+      parameters,
+      updated_at: now,
+    })
+    if (credentialId !== existing.credential_id) {
+      this.store.deleteBindingsForOwner(ctx.tenant_id, 'model', id)
+      if (credentialId) {
+        this.store.addBindings(ctx.tenant_id, 'model', id, 1, [{ resource_type: 'credential', resource_id: credentialId }], now)
+      }
+    }
+    this.store.ensureProvider(ctx.tenant_id, existing.provider, api, baseUrl, now, newId('mdlp'))
+    const references = describeReferences(this.store, ctx.tenant_id, 'model', id)
+    return {
+      ...updated,
+      affected_profiles: references,
+      note: 'Agent Profile 通过 id 引用该模型，新会话会直接使用更新后的配置；已启动的旧 Worker 会在下次建会话时按新配置重建。',
+    }
   }
 
   list(ctx) {
@@ -186,19 +323,36 @@ export class ModelManager {
     return requireOwner(this.store.getModel(ctx.tenant_id, id), ctx, { code: 'MODEL_NOT_FOUND' })
   }
 
-  delete(ctx, id) {
-    this.get(ctx, id)
-    const refs = this.store.findBindingsForResource(ctx.tenant_id, 'model', id)
-    if (refs.length) throw new PlatformError('RESOURCE_IN_USE', 'model is referenced by an agent profile', 409)
+  delete(ctx, id, { force = false } = {}) {
+    const row = this.get(ctx, id)
+    const references = assertDeletable({
+      store: this.store,
+      tenantId: ctx.tenant_id,
+      resourceType: 'model',
+      resourceId: id,
+      label: `模型「${row.name}」`,
+      consequence: '强制删除后这些 Agent Profile 会变成「待修复」状态，新建会话时会明确提示重新绑定模型。',
+      force,
+    })
     this.store.deleteModel(ctx.tenant_id, id)
-    return { deleted: true, id }
+    this.store.deleteBindingsForOwner(ctx.tenant_id, 'model', id)
+    return { deleted: true, id, force, affected_profiles: references }
   }
 
   resolveForExecution(tenantId, modelRow) {
     if (!modelRow) throw new PlatformError('MODEL_NOT_FOUND', 'model not found', 404)
     let apiKey = ''
     if (modelRow.credential_id) {
-      apiKey = this.credentials.resolveString(tenantId, modelRow.credential_id)
+      try {
+        apiKey = this.credentials.resolveString(tenantId, modelRow.credential_id)
+      } catch (error) {
+        throw new PlatformError(
+          'MODEL_CREDENTIAL_MISSING',
+          `模型「${modelRow.name}」绑定的凭据（${modelRow.credential_id}）不存在或无法解密，请到「模型提供商」重新绑定 API Key（${error?.message ?? error}）`,
+          409,
+          { model_id: modelRow.id, credential_id: modelRow.credential_id },
+        )
+      }
     }
     const params = modelRow.parameters || {}
     return {
@@ -463,12 +617,33 @@ export class SkillManager {
     return requireOwner(this.store.getSkill(ctx.tenant_id, id), ctx, { code: 'SKILL_NOT_FOUND' })
   }
 
-  delete(ctx, id) {
-    this.get(ctx, id)
-    const refs = this.store.findBindingsForResource(ctx.tenant_id, 'skill', id)
-    if (refs.length) throw new PlatformError('RESOURCE_IN_USE', 'skill is referenced by an agent profile', 409)
+  /** Skill content is immutable per version; only descriptive metadata is editable. */
+  update(ctx, id, body) {
+    const existing = this.get(ctx, id)
+    const description = body.description === undefined ? existing.description : String(body.description)
+    const metadata = body.metadata === undefined ? existing.metadata : optionalObject(body.metadata, 'metadata')
+    const updated = this.store.updateSkillMeta(ctx.tenant_id, id, description, { ...metadata }, nowIso())
+    return {
+      ...updated,
+      note: 'Skill 内容按版本不可变；需要改内容请上传一个新版本（例如 1.1.0）。',
+      affected_profiles: describeReferences(this.store, ctx.tenant_id, 'skill', id),
+    }
+  }
+
+  delete(ctx, id, { force = false } = {}) {
+    const row = this.get(ctx, id)
+    const references = assertDeletable({
+      store: this.store,
+      tenantId: ctx.tenant_id,
+      resourceType: 'skill',
+      resourceId: id,
+      label: `Skill「${row.name}@${row.version}」`,
+      consequence: '强制删除后这些 Agent Profile 会变成「待修复」状态，新建会话时会提示重新绑定 Skill。',
+      force,
+    })
     this.store.deleteSkill(ctx.tenant_id, id)
-    return { deleted: true, id }
+    this.store.deleteBindingsForOwner(ctx.tenant_id, 'skill', id)
+    return { deleted: true, id, force, affected_profiles: references }
   }
 
   async resolveForExecution(tenantId, skillRow) {
@@ -644,12 +819,118 @@ export class McpManager {
     return { tools, mcp_server: updated }
   }
 
-  delete(ctx, id) {
-    this.get(ctx, id)
-    const refs = this.store.findBindingsForResource(ctx.tenant_id, 'mcp_server', id)
-    if (refs.length) throw new PlatformError('RESOURCE_IN_USE', 'MCP server is referenced by an agent profile', 409)
+  /** Edit connection details in place; discovered tools reset when the target changes. */
+  update(ctx, id, body) {
+    const existing = this.get(ctx, id)
+    const name = body.name === undefined ? existing.name : requireString(body.name, 'name')
+    const transport = body.transport === undefined
+      ? existing.transport
+      : (String(body.transport).trim() === 'streamable-http' ? 'http' : String(body.transport).trim())
+    if (!['stdio', 'http'].includes(transport)) {
+      throw new PlatformError('VALIDATION_ERROR', 'transport must be stdio or http', 400, { field: 'transport' })
+    }
+    const config = { ...(existing.config || {}) }
+    if (transport === 'stdio') {
+      if (body.command !== undefined) config.command = requireString(body.command, 'command')
+      if (body.args !== undefined) {
+        if (!Array.isArray(body.args) || body.args.some((item) => typeof item !== 'string')) {
+          throw new PlatformError('VALIDATION_ERROR', 'args must be an array of strings', 400, { field: 'args' })
+        }
+        config.args = body.args
+      }
+      if (body.env !== undefined) config.env = optionalObject(body.env, 'env')
+      if (body.cwd !== undefined) config.cwd = String(body.cwd)
+      delete config.url
+      delete config.headers
+      config.command = requireString(config.command, 'command')
+    } else {
+      if (body.url !== undefined) config.url = requireString(body.url, 'url')
+      if (body.headers !== undefined) {
+        if (!isObject(body.headers) || Object.values(body.headers).some((value) => typeof value !== 'string')) {
+          throw new PlatformError('VALIDATION_ERROR', 'headers must be an object of strings', 400, { field: 'headers' })
+        }
+        for (const key of Object.keys(body.headers)) {
+          if (/authorization|api[-_]?key|token|secret/i.test(key)) {
+            throw new PlatformError('VALIDATION_ERROR', 'secrets must be supplied through auth/credential_id, not config.headers', 400, { field: 'headers' })
+          }
+        }
+        config.headers = body.headers
+      }
+      config.url = requireString(config.url, 'url')
+      let parsed
+      try {
+        parsed = new URL(config.url)
+      } catch {
+        throw new PlatformError('VALIDATION_ERROR', 'url must be a valid http(s) URL', 400, { field: 'url' })
+      }
+      if (!['http:', 'https:'].includes(parsed.protocol)) {
+        throw new PlatformError('VALIDATION_ERROR', 'url must be http or https', 400, { field: 'url' })
+      }
+      delete config.command
+      delete config.args
+      delete config.env
+      delete config.cwd
+    }
+    let auth = { ...(existing.auth || { type: 'none' }) }
+    if (body.auth !== undefined) {
+      const rawAuth = optionalObject(body.auth, 'auth')
+      const authType = rawAuth.type ?? 'none'
+      if (!MCP_AUTH_TYPES.has(authType)) {
+        throw new PlatformError('VALIDATION_ERROR', 'auth.type must be none, api_key, bearer, custom_header, or oauth2', 400, { field: 'auth.type' })
+      }
+      auth = { type: authType }
+      if (authType !== 'none') {
+        auth.credential_id = requireString(rawAuth.credential_id, 'auth.credential_id')
+        if (!this.store.getCredential(ctx.tenant_id, auth.credential_id)) {
+          throw new PlatformError('VALIDATION_ERROR', 'auth.credential_id does not exist in this tenant', 400, { field: 'auth.credential_id' })
+        }
+        if (rawAuth.header_name !== undefined) auth.header_name = requireString(rawAuth.header_name, 'auth.header_name')
+        if (rawAuth.env_var !== undefined) auth.env_var = requireString(rawAuth.env_var, 'auth.env_var')
+      }
+    }
+    const fingerprint = (value) => JSON.stringify({ transport, config, auth })
+    const changedTarget = fingerprint(null) !== JSON.stringify({
+      transport: existing.transport,
+      config: existing.config || {},
+      auth: existing.auth || { type: 'none' },
+    })
+    const now = nowIso()
+    const updated = this.store.updateMcpServerRow(ctx.tenant_id, id, {
+      name,
+      transport,
+      config,
+      auth,
+      tools: changedTarget ? [] : existing.tools || [],
+      updated_at: now,
+    })
+    if (JSON.stringify(auth) !== JSON.stringify(existing.auth || {})) {
+      this.store.deleteBindingsForOwner(ctx.tenant_id, 'mcp_server', id)
+      if (auth.credential_id) {
+        this.store.addBindings(ctx.tenant_id, 'mcp_server', id, 1, [{ resource_type: 'credential', resource_id: auth.credential_id }], now)
+      }
+    }
+    return {
+      ...updated,
+      tools_reset: changedTarget,
+      note: changedTarget ? '连接参数已更新，工具列表已清空，请重新「发现工具」并授权。' : '连接参数未变，已保留工具授权。',
+      affected_profiles: describeReferences(this.store, ctx.tenant_id, 'mcp_server', id),
+    }
+  }
+
+  delete(ctx, id, { force = false } = {}) {
+    const row = this.get(ctx, id)
+    const references = assertDeletable({
+      store: this.store,
+      tenantId: ctx.tenant_id,
+      resourceType: 'mcp_server',
+      resourceId: id,
+      label: `MCP Server「${row.name}」`,
+      consequence: '强制删除后这些 Agent Profile 会变成「待修复」状态，新建会话时会提示重新绑定 MCP Server。',
+      force,
+    })
     this.store.deleteMcpServer(ctx.tenant_id, id)
-    return { deleted: true, id }
+    this.store.deleteBindingsForOwner(ctx.tenant_id, 'mcp_server', id)
+    return { deleted: true, id, force, affected_profiles: references }
   }
 
   resolveForExecution(tenantId, mcpRow) {
@@ -671,6 +952,18 @@ export function materializeMcpEngineConfig(credentials, tenantId, mcpRow) {
   // (config_json/auth_json strings) so callers never depend on row shape.
   const config = jsonField(mcpRow.config, mcpRow.config_json, {})
   const auth = jsonField(mcpRow.auth, mcpRow.auth_json, { type: 'none' })
+  const resolveCredential = () => {
+    try {
+      return credentials.resolveSecret(tenantId, auth.credential_id)
+    } catch (error) {
+      throw new PlatformError(
+        'MCP_CREDENTIAL_MISSING',
+        `MCP Server「${mcpRow.name}」的认证凭据（${auth.credential_id}）不存在或无法解密，请到「MCP Server」重新绑定凭据（${error?.message ?? error}）`,
+        409,
+        { mcp_server_id: mcpRow.id, credential_id: auth.credential_id },
+      )
+    }
+  }
   const engineConfig = { serverName: mcpServerName(mcpRow.name) }
   if (mcpRow.transport === 'stdio') {
     engineConfig.transport = 'stdio'
@@ -679,7 +972,7 @@ export function materializeMcpEngineConfig(credentials, tenantId, mcpRow) {
     engineConfig.env = { ...(config.env || {}) }
     if (config.cwd) engineConfig.cwd = config.cwd
     if (auth.type !== 'none') {
-      const secret = credentials.resolveString(tenantId, auth.credential_id)
+      const secret = extractSecretString(resolveCredential())
       const envVar = auth.env_var || (auth.type === 'api_key' ? 'API_KEY' : auth.type === 'custom_header' ? 'AUTH_VALUE' : 'API_TOKEN')
       engineConfig.env[envVar] = secret
     }
@@ -688,7 +981,7 @@ export function materializeMcpEngineConfig(credentials, tenantId, mcpRow) {
     engineConfig.url = config.url
     const headers = { ...(config.headers || {}) }
     if (auth.type !== 'none') {
-      const resolved = credentials.resolveSecret(tenantId, auth.credential_id)
+      const resolved = resolveCredential()
       if (auth.type === 'bearer' || auth.type === 'oauth2') {
         headers.Authorization = `Bearer ${extractSecretString(resolved)}`
       } else if (auth.type === 'custom_header') {
