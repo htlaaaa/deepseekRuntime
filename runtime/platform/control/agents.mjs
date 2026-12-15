@@ -239,6 +239,7 @@ export class AgentManager {
         transport: row.transport,
         config: JSON.parse(row.config_json || '{}'),
         auth: JSON.parse(row.auth_json || '{"type":"none"}'),
+        tools: JSON.parse(row.tools_json || '[]'),
       })
     }
     return {

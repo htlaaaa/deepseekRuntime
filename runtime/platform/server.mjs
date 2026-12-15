@@ -7,7 +7,7 @@ import { openDatabase } from './store/db.mjs'
 import { ControlStore } from './store/store.mjs'
 import { CredentialCipher } from './lib/crypto.mjs'
 import { errorBody, PlatformError } from './lib/errors.mjs'
-import { readJsonBody, sendJson, openSse } from './lib/http.mjs'
+import { readJsonBody, readRawBody, sendJson, openSse } from './lib/http.mjs'
 import { nowIso } from './lib/ids.mjs'
 import { authenticate } from './control/auth.mjs'
 import {
@@ -44,6 +44,48 @@ function loadConsole(config) {
   return template.replace('<!--RUNTIME_BOOTSTRAP-->', `<script>window.__RUNTIME__=${json}</script>`)
 }
 
+/**
+ * If the operator exported LLM_* environment variables, seed one model for the
+ * console's tenant so a fresh console can chat immediately. The key is stored
+ * through the credential manager (encrypted at rest) and never echoed.
+ */
+async function seedEnvModel({ store, credentials, models, config, log }) {
+  const fallback = config.defaultModel
+  if (!fallback?.apiKey) return
+  const ctx = {
+    tenant_id: config.uiTenantId,
+    application_id: config.uiApplicationId,
+    principal_id: config.uiPrincipalId,
+  }
+  const now = nowIso()
+  store.ensureTenant(ctx.tenant_id, ctx.tenant_id, now)
+  store.ensureApplication(ctx.tenant_id, ctx.application_id, ctx.application_id, now)
+  store.ensurePrincipal(ctx.tenant_id, ctx.principal_id, ctx.application_id, ctx.principal_id, now)
+  let credential = store.listCredentials(ctx.tenant_id).find((item) => item.name === 'env-llm-key')
+  if (!credential) {
+    credential = credentials.create(ctx, {
+      name: 'env-llm-key',
+      kind: 'api_key',
+      value: fallback.apiKey,
+      metadata: { source: 'LLM_API_KEY environment variable' },
+    })
+  }
+  const existing = store.listModels(ctx.tenant_id).find((item) => item.name === 'env-default')
+  if (!existing) {
+    models.create(ctx, {
+      name: 'env-default',
+      vendor: 'env',
+      model: fallback.model,
+      base_url: fallback.baseUrl,
+      api: fallback.api,
+      credential_id: credential.id,
+      context_window: fallback.contextWindow,
+      max_output: fallback.maxOutput,
+    })
+    log(`seeded model env-default (${fallback.model}) for tenant ${ctx.tenant_id}`)
+  }
+}
+
 export async function createPlatform(config = loadConfig()) {
   const log = (...args) => console.error('[platform]', ...args)
   const db = openDatabase(config.dbFile)
@@ -51,13 +93,18 @@ export async function createPlatform(config = loadConfig()) {
   const cipher = new CredentialCipher({ dataDir: config.dataDir, key: config.encryptionKey })
   const credentials = new CredentialManager({ store, cipher, config })
   const models = new ModelManager({ store, credentials, config })
-  const skills = new SkillManager({ store })
+  const skills = new SkillManager({ store, config })
   const mcp = new McpManager({ store, credentials })
   const workspaces = new WorkspaceManager({ store, config })
   const sandboxes = new SandboxManager({ store })
   const workers = new WorkerManager({ store, config })
   const adapter = new HarnessAdapter({ config, store, credentials, workers, log })
   await adapter.initialize()
+  try {
+    await seedEnvModel({ store, credentials, models, config, log })
+  } catch (error) {
+    log(`env model seeding skipped: ${error?.message ?? error}`)
+  }
   const profiles = new ProfileManager({ store, config, skills })
   const agents = new AgentManager({ store, config, profiles, skills, workspaces, adapter })
   const events = new EventManager({ store })
@@ -102,7 +149,9 @@ export async function createPlatform(config = loadConfig()) {
     const parts = pathname.split('/').filter(Boolean).slice(1)
     if (!parts.length) throw new PlatformError('NOT_FOUND', 'route not found', 404)
     const [collection, id, sub, subId] = parts
-    const body = ['POST', 'PUT', 'PATCH'].includes(method) ? await readJsonBody(req) : {}
+    // The skill archive endpoint consumes the raw request stream itself.
+    const rawUpload = collection === 'skills' && id === 'upload' && method === 'POST'
+    const body = !rawUpload && ['POST', 'PUT', 'PATCH'].includes(method) ? await readJsonBody(req) : {}
 
     if (collection === 'credentials') {
       if (!id) {
@@ -120,12 +169,23 @@ export async function createPlatform(config = loadConfig()) {
       } else if (!sub) {
         if (method === 'GET') return sendJson(res, 200, models.get(ctx, id))
         if (method === 'DELETE') return sendJson(res, 200, models.delete(ctx, id))
+      } else if (sub === 'test' && method === 'POST') {
+        return sendJson(res, 200, await models.test(ctx, id))
       }
     }
     if (collection === 'skills') {
       if (!id) {
         if (method === 'GET') return sendJson(res, 200, { items: skills.list(ctx) })
         if (method === 'POST') return sendJson(res, 201, await skills.register(ctx, body))
+      } else if (id === 'upload' && !sub && method === 'POST') {
+        const archive = await readRawBody(req, { limit: 16 * 1024 * 1024 })
+        const created = await skills.registerArchive(ctx, {
+          archive,
+          name: url.searchParams.get('name') ?? undefined,
+          version: url.searchParams.get('version') ?? undefined,
+          description: url.searchParams.get('description') ?? undefined,
+        })
+        return sendJson(res, 201, created)
       } else if (!sub) {
         if (method === 'GET') return sendJson(res, 200, skills.get(ctx, id))
         if (method === 'DELETE') return sendJson(res, 200, skills.delete(ctx, id))
@@ -138,6 +198,10 @@ export async function createPlatform(config = loadConfig()) {
       } else if (!sub) {
         if (method === 'GET') return sendJson(res, 200, mcp.get(ctx, id))
         if (method === 'DELETE') return sendJson(res, 200, mcp.delete(ctx, id))
+      } else if (sub === 'discover' && method === 'POST') {
+        return sendJson(res, 200, await mcp.discover(ctx, id))
+      } else if (sub === 'tools' && method === 'PATCH') {
+        return sendJson(res, 200, mcp.updateTools(ctx, id, body))
       }
     }
     if (collection === 'agent-profiles') {

@@ -133,7 +133,16 @@ export class ControlStore {
 
   ensureProvider(tenantId, name, api, baseUrl, now, id) {
     const existing = this.get('SELECT * FROM model_providers WHERE tenant_id = ? AND name = ?', [tenantId, name])
-    if (existing) return existing
+    if (existing) {
+      if (existing.api !== api || existing.base_url !== baseUrl) {
+        this.run(
+          'UPDATE model_providers SET api = ?, base_url = ?, updated_at = ? WHERE tenant_id = ? AND id = ?',
+          [api, baseUrl, now, tenantId, existing.id],
+        )
+        return this.get('SELECT * FROM model_providers WHERE tenant_id = ? AND name = ?', [tenantId, name])
+      }
+      return existing
+    }
     this.run(
       'INSERT INTO model_providers (id, tenant_id, name, api, base_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [id, tenantId, name, api, baseUrl, now, now],
@@ -244,6 +253,20 @@ export class ControlStore {
     return this.run('UPDATE skills SET status = ?, updated_at = ? WHERE tenant_id = ? AND id = ?', [
       'deleted', new Date().toISOString(), tenantId, id,
     ])
+  }
+
+  findSkillByNameVersion(tenantId, name, version) {
+    return this.skillFromRow(this.get(
+      'SELECT * FROM skills WHERE tenant_id = ? AND name = ? AND version = ? AND status != ?',
+      [tenantId, name, version, 'deleted'],
+    ))
+  }
+
+  updateMcpTools(tenantId, id, tools, now) {
+    this.run('UPDATE mcp_servers SET tools_json = ?, updated_at = ? WHERE tenant_id = ? AND id = ?', [
+      JSON.stringify(tools ?? []), now, tenantId, id,
+    ])
+    return this.getMcpServer(tenantId, id)
   }
 
   // ---- mcp servers ----------------------------------------------------------

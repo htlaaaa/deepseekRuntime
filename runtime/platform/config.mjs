@@ -40,6 +40,7 @@ export function loadConfig(env = process.env) {
     defaultModel: env.LLM_BASE_URL || env.LLM_MODEL
       ? {
           provider: 'relay',
+          api: env.LLM_API || 'openai-completions',
           model: env.LLM_MODEL || 'deepseek-chat',
           baseUrl: env.LLM_BASE_URL || 'https://api.deepseek.com/v1',
           apiKey: env.LLM_API_KEY || '',

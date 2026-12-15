@@ -11,24 +11,30 @@
 # ---- Model: OpenAI-compatible relay -----------------------------------------
 # Provider route name is `relay`; the bridge initializes each SDK session with
 # RUNTIME_PROVIDER=relay and RUNTIME_MODEL=<LLM_MODEL>.
+# The platform fills LLM_BASE_URL / LLM_API_KEY / LLM_MODEL / LLM_API per worker
+# from the tenant's own model record, so one profile serves any OpenAI-compatible
+# endpoint (DeepSeek, OpenAI, vLLM, one-api relay, ...), Anthropic's messages API,
+# or an OpenAI Responses endpoint without editing this file.
 - id: llm-pi-ai
   config:
     providers:
       relay:
-        displayName: Relay
-        api: openai-completions
+        displayName: !!js (process.env.LLM_DISPLAY_NAME || 'Relay')
+        api: !!js (process.env.LLM_API || 'openai-completions')
         apiKeyEnv: LLM_API_KEY
         baseURL: !!js (process.env.LLM_BASE_URL || 'https://api.deepseek.com/v1')
         models:
           - id: !!js (process.env.LLM_MODEL || 'deepseek-chat')
-            name: Relay
+            name: !!js (process.env.LLM_DISPLAY_NAME || process.env.LLM_MODEL || 'Relay')
             contextWindow: !!js Number(process.env.LLM_CONTEXT_WINDOW ?? 128000)
             maxTokens: !!js Number(process.env.LLM_MAX_OUTPUT ?? 8192)
         # Some relay gateways end the SSE stream without the terminal
         # finish_reason chunk; pi-ai then reports a transport error and retries
         # forever. Declaring supportsFinishReason:false makes pi-ai synthesize
-        # `stop`/`toolUse` from the received content instead of failing.
-        compat: !!js "({ supportsFinishReason: false, ...(process.env.LLM_THINKING_FORMAT ? { thinkingFormat: process.env.LLM_THINKING_FORMAT } : {}) })"
+        # `stop`/`toolUse` from the received content instead of failing. Other
+        # wire protocols (e.g. anthropic-messages) do not read that switch, so
+        # the platform sets LLM_COMPAT=none for them.
+        compat: !!js "(process.env.LLM_COMPAT === 'none' ? {} : { supportsFinishReason: false, ...(process.env.LLM_THINKING_FORMAT ? { thinkingFormat: process.env.LLM_THINKING_FORMAT } : {}) })"
 
 # The deepseek-official adapter is not used with a relay; disable it so a
 # missing DEEPSEEK_API_KEY cannot fail a request.

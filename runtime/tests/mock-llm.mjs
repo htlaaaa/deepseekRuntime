@@ -78,6 +78,9 @@ const server = http.createServer((req, res) => {
         roles: messages.map((m) => m?.role),
         system: systemText.slice(0, 8000),
         user: user.slice(0, 500),
+        tools: (Array.isArray(body.tools) ? body.tools : [])
+          .map((tool) => tool?.function?.name ?? tool?.name ?? '')
+          .filter(Boolean),
         allText: messages.map((m) => textOf(m)).join('\n').slice(0, 30000),
       }) + '\n')
     }

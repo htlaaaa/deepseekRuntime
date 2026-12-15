@@ -148,6 +148,42 @@ async function readMockLog(logFile) {
   }
 }
 
+/** Build a stored (uncompressed) zip so the archive upload path is exercised. */
+function buildZip(entries) {
+  const locals = []
+  const central = []
+  let offset = 0
+  for (const entry of entries) {
+    const name = Buffer.from(entry.path, 'utf8')
+    const data = Buffer.from(entry.content, 'utf8')
+    const local = Buffer.alloc(30)
+    local.writeUInt32LE(0x04034b50, 0)
+    local.writeUInt16LE(20, 4)
+    local.writeUInt32LE(data.length, 18)
+    local.writeUInt32LE(data.length, 22)
+    local.writeUInt16LE(name.length, 26)
+    locals.push(local, name, data)
+    const header = Buffer.alloc(46)
+    header.writeUInt32LE(0x02014b50, 0)
+    header.writeUInt16LE(20, 4)
+    header.writeUInt16LE(20, 6)
+    header.writeUInt32LE(data.length, 20)
+    header.writeUInt32LE(data.length, 24)
+    header.writeUInt16LE(name.length, 28)
+    header.writeUInt32LE(offset, 42)
+    central.push(header, name)
+    offset += local.length + name.length + data.length
+  }
+  const directory = Buffer.concat(central)
+  const end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50, 0)
+  end.writeUInt16LE(entries.length, 8)
+  end.writeUInt16LE(entries.length, 10)
+  end.writeUInt32LE(directory.length, 12)
+  end.writeUInt32LE(offset, 16)
+  return Buffer.concat([...locals, directory, end])
+}
+
 const results = []
 async function test(name, fn) {
   const started = Date.now()
@@ -710,6 +746,175 @@ try {
     const foreign = await httpJson('GET', '/v1/usage', { ctx: TENANT_B })
     assert(foreign.status === 200 && foreign.json.items.length === 0, 'tenant B sees tenant A usage')
     return `${usage.json.items.length} usage rows, total_tokens=${total}`
+  })
+
+  await test('model provider probe performs a real completion and reports failures', async () => {
+    const probe = await httpJson('POST', `/v1/models/${state.model2.json.id}/test`, { body: {} })
+    assert(probe.status === 200, `probe -> ${probe.status} ${JSON.stringify(probe.json)}`)
+    assert(probe.json.ok === true, `probe failed: ${JSON.stringify(probe.json)}`)
+    assert(String(probe.json.reply).includes('REAL-OK'), `probe reply: ${JSON.stringify(probe.json)}`)
+    assert(probe.json.latency_ms >= 0 && probe.json.api === 'openai-completions', `probe meta: ${JSON.stringify(probe.json)}`)
+    assert(!JSON.stringify(probe.json).includes(SECRET), 'secret leaked in probe response')
+
+    const unreachable = await httpJson('POST', '/v1/models', {
+      body: {
+        name: 'unreachable',
+        model: 'x',
+        base_url: 'http://127.0.0.1:9/v1',
+        credential_id: state.modelCredential.json.id,
+      },
+    })
+    assert(unreachable.status === 201, `create unreachable model -> ${unreachable.status}`)
+    const failed = await httpJson('POST', `/v1/models/${unreachable.json.id}/test`, { body: {} })
+    assert(failed.status === 200 && failed.json.ok === false, `unreachable probe: ${JSON.stringify(failed.json)}`)
+    assert(failed.json.error?.code, `probe error code missing: ${JSON.stringify(failed.json)}`)
+    assert(!JSON.stringify(failed.json).includes(SECRET), 'secret leaked in failed probe')
+    const badApi = await httpJson('POST', '/v1/models', {
+      body: { name: 'bad-api', model: 'x', base_url: 'http://127.0.0.1:9/v1', api: 'carrier-pigeon' },
+    })
+    assert(badApi.status === 400, `unsupported api -> ${badApi.status}`)
+    return `ok probe ${probe.json.latency_ms}ms; network failure surfaced as ${failed.json.error.code}`
+  })
+
+  await test('skill upload stores files per tenant and enforces versioning', async () => {
+    const files = [
+      { path: 'SKILL.md', content: '---\nname: upload-demo\ndescription: uploaded demo skill\n---\n\n# Upload Demo\n\nUse it.\n' },
+      { path: 'scripts/run.sh', content: 'echo hi\n' },
+    ]
+    const created = await httpJson('POST', '/v1/skills', { body: { files } })
+    assert(created.status === 201, `upload skill -> ${created.status} ${JSON.stringify(created.json)}`)
+    assert(created.json.name === 'upload-demo' && created.json.version === '1.0.0', `skill meta: ${JSON.stringify(created.json)}`)
+    assert(created.json.metadata?.files === 2, `skill file count: ${JSON.stringify(created.json.metadata)}`)
+    const script = await readFile(path.join(created.json.path, 'scripts', 'run.sh'), 'utf8')
+    assert(script.includes('echo hi'), 'uploaded file content missing')
+
+    const duplicate = await httpJson('POST', '/v1/skills', { body: { files } })
+    assert(duplicate.status === 409 && duplicate.json?.error?.code === 'SKILL_VERSION_EXISTS',
+      `duplicate version -> ${duplicate.status} ${JSON.stringify(duplicate.json)}`)
+    const next = await httpJson('POST', '/v1/skills', { body: { files, version: '1.1.0' } })
+    assert(next.status === 201 && next.json.version === '1.1.0', `second version -> ${next.status}`)
+
+    const archive = buildZip([
+      { path: 'zip-skill/SKILL.md', content: '---\nname: zip-skill\ndescription: zipped skill\n---\n' },
+      { path: 'zip-skill/notes.txt', content: 'zip note' },
+    ])
+    const res = await fetch(`${BASE}/v1/skills/upload`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/zip', authorization: `Bearer ${TOKEN}`, ...ALICE },
+      body: archive,
+    })
+    const zipSkill = await res.json()
+    assert(res.status === 201, `zip upload -> ${res.status} ${JSON.stringify(zipSkill)}`)
+    assert(zipSkill.name === 'zip-skill', `zip skill unwrapped name: ${zipSkill.name}`)
+    const note = await readFile(path.join(zipSkill.path, 'notes.txt'), 'utf8')
+    assert(note === 'zip note', 'zip entry missing on disk')
+
+    const foreign = await httpJson('GET', `/v1/skills/${zipSkill.id}`, { ctx: TENANT_B })
+    assert(foreign.status === 404, `cross-tenant skill -> ${foreign.status}`)
+    state.uploadedSkillId = zipSkill.id
+    return `files + zip uploads; duplicate 409; tenant isolation 404`
+  })
+
+  await test('real stdio MCP: credential injection, tool discovery and authorization', async () => {
+    const keyCredential = await httpJson('POST', '/v1/credentials', {
+      body: { name: 'fixture-mcp-key', value: 'fixture-secret-key' },
+    })
+    assert(keyCredential.status === 201, `create mcp credential -> ${keyCredential.status}`)
+    state.mcpKeyCredential = keyCredential.json.id
+
+    const created = await httpJson('POST', '/v1/mcp-servers', {
+      body: {
+        name: 'fixture-echo',
+        transport: 'stdio',
+        command: process.execPath,
+        args: [path.join(HERE, 'fixtures', 'mcp', 'echo-server.mjs')],
+        config: { env: { FIXTURE_STRICT: '1' } },
+        auth: { type: 'api_key', credential_id: keyCredential.json.id, env_var: 'FIXTURE_KEY' },
+      },
+    })
+    assert(created.status === 201, `create stdio mcp -> ${created.status} ${JSON.stringify(created.json)}`)
+    assert(!JSON.stringify(created.json).includes('fixture-secret-key'), 'mcp credential leaked in response')
+
+    const discovered = await httpJson('POST', `/v1/mcp-servers/${created.json.id}/discover`)
+    assert(discovered.status === 200, `discover -> ${discovered.status} ${JSON.stringify(discovered.json)}`)
+    assert(discovered.json.server?.name === 'fixture-echo', `server info: ${JSON.stringify(discovered.json.server)}`)
+    const names = discovered.json.tools.map((tool) => tool.name).sort()
+    assert(names.join(',') === 'echo,secret', `discovered tools: ${names.join(',')}`)
+    assert(discovered.json.tools.every((tool) => tool.enabled === true), 'new tools should be authorized by default')
+
+    const authorized = await httpJson('PATCH', `/v1/mcp-servers/${created.json.id}/tools`, {
+      body: { tools: [{ name: 'secret', enabled: false }] },
+    })
+    assert(authorized.status === 200, `authorize -> ${authorized.status} ${JSON.stringify(authorized.json)}`)
+    assert(authorized.json.tools.find((tool) => tool.name === 'secret')?.enabled === false, 'tool flag not stored')
+    state.mcpEchoId = created.json.id
+
+    const noAuth = await httpJson('PATCH', `/v1/mcp-servers/${created.json.id}/tools`, {
+      body: { tools: [{ name: 'echo', enabled: false }] },
+    })
+    assert(noAuth.status === 200, `revoke echo -> ${noAuth.status}`)
+    const blocked = await httpJson('POST', '/v1/agent-profiles', {
+      body: { name: 'mcp-blocked', config: { model_ref: state.model2.json.id, mcp_refs: [created.json.id] } },
+    })
+    assert(blocked.status === 201, `profile with no authorized tools -> ${blocked.status}`)
+    const blockedAgent = await httpJson('POST', '/v1/agents', { body: { profile_id: blocked.json.id } })
+    const blockedSession = await httpJson('POST', '/v1/sessions', { body: { agent_id: blockedAgent.json.id } })
+    assert(blockedSession.status === 409 && blockedSession.json?.error?.code === 'MCP_TOOLS_UNAUTHORIZED',
+      `unauthorized server not rejected: ${blockedSession.status} ${JSON.stringify(blockedSession.json)}`)
+
+    const restored = await httpJson('PATCH', `/v1/mcp-servers/${created.json.id}/tools`, {
+      body: { tools: [{ name: 'echo', enabled: true }] },
+    })
+    assert(restored.status === 200, `restore echo -> ${restored.status}`)
+    return `discovered echo,secret via real stdio process; authorization + rejection enforced`
+  })
+
+  await test('authorized MCP tools reach the model while unauthorized ones stay hidden', async () => {
+    const profile = await httpJson('POST', '/v1/agent-profiles', {
+      body: {
+        name: 'mcp-profile',
+        config: { model_ref: state.model2.json.id, mcp_refs: [state.mcpEchoId], system_prompt: 'MCP-PROFILE' },
+      },
+    })
+    assert(profile.status === 201, `mcp profile -> ${profile.status} ${JSON.stringify(profile.json)}`)
+    const agent = await httpJson('POST', '/v1/agents', { body: { profile_id: profile.json.id, name: 'mcp-agent' } })
+    assert(agent.status === 201, `mcp agent -> ${agent.status}`)
+    const session = await httpJson('POST', '/v1/sessions', { body: { agent_id: agent.json.id } })
+    assert(session.status === 201, `mcp session -> ${session.status} ${JSON.stringify(session.json)}`)
+    const run = await httpJson('POST', `/v1/sessions/${session.json.session_id}/messages`, {
+      body: { input: 'hello mcp tools', stream: false },
+    })
+    assert(run.status === 200 && run.json.status === 'COMPLETED', `mcp run -> ${JSON.stringify(run.json?.error)}`)
+    const log = await readMockLog(mockLog)
+    const request = log.at(-1)
+    assert(request.tools.includes('mcp__fixture-echo__echo'), `authorized tool not injected: ${request.tools.join(',')}`)
+    assert(!request.tools.includes('mcp__fixture-echo__secret'), `unauthorized tool exposed: ${request.tools.join(',')}`)
+    return `model sees ${request.tools.filter((name) => name.startsWith('mcp__')).join(',')}`
+  })
+
+  await test('real HTTP MCP discovery over streamable HTTP', async () => {
+    const port = await freePort()
+    const proc = spawn(NODE, [path.join(HERE, 'fixtures', 'mcp', 'echo-server.mjs'), '--http', '--port', String(port)], {
+      stdio: ['ignore', 'ignore', 'pipe'],
+    })
+    try {
+      await waitPort(port)
+      const created = await httpJson('POST', '/v1/mcp-servers', {
+        body: {
+          name: 'fixture-http',
+          transport: 'http',
+          url: `http://127.0.0.1:${port}/mcp`,
+          auth: { type: 'bearer', credential_id: state.mcpKeyCredential },
+        },
+      })
+      assert(created.status === 201, `create http mcp -> ${created.status} ${JSON.stringify(created.json)}`)
+      const discovered = await httpJson('POST', `/v1/mcp-servers/${created.json.id}/discover`)
+      assert(discovered.status === 200, `http discover -> ${discovered.status} ${JSON.stringify(discovered.json).slice(0, 300)}`)
+      assert(discovered.json.tools.length === 2, `http tools: ${JSON.stringify(discovered.json.tools)}`)
+      return `streamable-http discovery returned ${discovered.json.tools.map((tool) => tool.name).join(',')}`
+    } finally {
+      proc.kill()
+    }
   })
 } finally {
   try {

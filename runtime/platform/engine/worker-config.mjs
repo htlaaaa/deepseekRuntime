@@ -171,6 +171,11 @@ export function buildWorkerEnv({ materialized, config, sessionRoot, workspacePat
   env.LLM_BASE_URL = materialized.model.base_url
   env.LLM_API_KEY = materialized.model.api_key
   env.LLM_MODEL = materialized.model.model
+  env.LLM_API = materialized.model.api || 'openai-completions'
+  env.LLM_DISPLAY_NAME = materialized.model.name || materialized.model.model
+  // supportsFinishReason is an openai-completions compat switch; other provider
+  // protocols reject switches they cannot read, so only relay-style APIs use it.
+  if (env.LLM_API !== 'openai-completions') env.LLM_COMPAT = 'none'
   if (materialized.model.context_window) env.LLM_CONTEXT_WINDOW = String(materialized.model.context_window)
   if (materialized.model.max_output) env.LLM_MAX_OUTPUT = String(materialized.model.max_output)
   if (materialized.model.thinking_format) env.LLM_THINKING_FORMAT = String(materialized.model.thinking_format)

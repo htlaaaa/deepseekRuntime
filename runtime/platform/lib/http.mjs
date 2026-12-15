@@ -27,6 +27,19 @@ export async function readJsonBody(req) {
   }
 }
 
+export async function readRawBody(req, { limit = 8 * 1024 * 1024 } = {}) {
+  const chunks = []
+  let size = 0
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > limit) {
+      throw new PlatformError('BODY_TOO_LARGE', `request body exceeds ${Math.round(limit / 1024)} KiB`, 413)
+    }
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks)
+}
+
 export function sendJson(res, status, body, headers = {}) {
   if (res.writableEnded || res.destroyed) return
   const text = JSON.stringify(body)
