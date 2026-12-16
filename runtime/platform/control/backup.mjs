@@ -26,6 +26,7 @@ export function storageInfo({ store, config, ctx }) {
     mcp_servers: count(store, 'SELECT COUNT(*) c FROM mcp_servers WHERE tenant_id = ? AND status != ?', [tenantId, 'deleted']),
     sessions: count(store, 'SELECT COUNT(*) c FROM sessions WHERE tenant_id = ? AND principal_id = ? AND deleted_at IS NULL', [tenantId, principalId]),
     runs: count(store, 'SELECT COUNT(*) c FROM runs WHERE tenant_id = ? AND principal_id = ?', [tenantId, principalId]),
+    api_keys: count(store, 'SELECT COUNT(*) c FROM api_keys WHERE tenant_id = ? AND user_id = ? AND status = ?', [tenantId, ctx.user?.id ?? principalId, 'active']),
   }
   return {
     data_dir: config.dataDir,
@@ -74,6 +75,15 @@ export function exportBackup({ store, config, ctx }) {
     metadata: item.metadata,
     created_at: item.created_at,
   }))
+  const apiKeys = store.listApiKeys(ctx.tenant_id, ctx.user?.id ?? ctx.principal_id).map((item) => ({
+    id: item.id,
+    name: item.name,
+    key_prefix: item.key_prefix,
+    scopes: item.scopes,
+    status: item.status,
+    last_used_at: item.last_used_at,
+    created_at: item.created_at,
+  }))
   return {
     format: 'dsrt-backup',
     version: 1,
@@ -91,6 +101,7 @@ export function exportBackup({ store, config, ctx }) {
       skills: store.listSkills(ctx.tenant_id),
       mcp_servers: store.listMcpServers(ctx.tenant_id),
       credentials,
+      api_keys: apiKeys,
     },
     sessions,
     runs,

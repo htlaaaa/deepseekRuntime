@@ -11,6 +11,7 @@
 | [05-OpenSandbox接入方案.md](05-OpenSandbox接入方案.md) | 执行链定位、三种接入形态、适配设计与实施阶段 |
 | [06-Plugin-Runtime预留设计.md](06-Plugin-Runtime预留设计.md) | MCP/Skills/API 插件、凭据隔离、动态启停接口 |
 | [07-部署文档.md](07-部署文档.md) | 构建、配置、启动、systemd/nginx、排障 |
+| [08-平台接入指南.md](08-平台接入指南.md) | 控制台 / API Key / OpenAI 兼容端点 / 原生会话接口 / 错误码 / CORS |
 
 ## 快速开始
 

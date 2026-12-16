@@ -20,6 +20,11 @@ export function loadConfig(env = process.env) {
     port: Number(env.PLATFORM_PORT || 8790),
     bind: env.PLATFORM_BIND || '127.0.0.1',
     token: env.PLATFORM_TOKEN || '',
+    // Browser access to /v1 is opt-in: empty means no CORS headers at all.
+    corsOrigins: (env.PLATFORM_CORS_ORIGINS || '')
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean),
     // Tenant context baked into the local web console at /.
     uiTenantId: env.PLATFORM_UI_TENANT_ID || 'tn_default',
     uiApplicationId: env.PLATFORM_UI_APPLICATION_ID || 'app_default',

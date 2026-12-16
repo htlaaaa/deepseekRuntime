@@ -8,7 +8,8 @@ import { ControlStore } from './store/store.mjs'
 import { CredentialCipher } from './lib/crypto.mjs'
 import { errorBody, PlatformError } from './lib/errors.mjs'
 import { readJsonBody, readRawBody, sendJson, openSse } from './lib/http.mjs'
-import { nowIso } from './lib/ids.mjs'
+import { newId, nowIso } from './lib/ids.mjs'
+import { openapiDocument } from './lib/openapi.mjs'
 import { authenticate, bearerToken } from './control/auth.mjs'
 import {
   CredentialManager,
@@ -20,6 +21,8 @@ import {
 } from './control/resources.mjs'
 import { ProfileManager, AgentManager } from './control/agents.mjs'
 import { UserManager } from './control/users.mjs'
+import { ApiKeyManager } from './control/api-keys.mjs'
+import { OpenAICompat } from './control/openai-compat.mjs'
 import { storageInfo, exportBackup } from './control/backup.mjs'
 import { WorkerManager } from './control/workers.mjs'
 import { EventManager, RuntimeService } from './control/runtime.mjs'
@@ -34,6 +37,35 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
  */
 function forceParam(url) {
   return ['1', 'true', 'yes'].includes(String(url.searchParams.get('force') || '').toLowerCase())
+}
+
+/**
+ * Browser access is opt-in through PLATFORM_CORS_ORIGINS (comma separated,
+ * `*` for any origin). Preflight requests are answered before auth because the
+ * browser never sends credentials on them.
+ */
+function applyCors(req, res, config) {
+  const origins = config.corsOrigins || []
+  if (!origins.length) return false
+  const origin = req.headers.origin
+  const wildcard = origins.includes('*')
+  if (origin) {
+    if (wildcard || origins.includes(origin)) {
+      res.setHeader('access-control-allow-origin', origin)
+      res.setHeader('vary', 'Origin')
+      res.setHeader('access-control-expose-headers', 'x-request-id, x-run-id, x-session-id')
+    }
+  } else if (wildcard) {
+    res.setHeader('access-control-allow-origin', '*')
+  }
+  if (req.method !== 'OPTIONS') return false
+  res.writeHead(204, {
+    'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+    'access-control-allow-headers': 'authorization, content-type, x-request-id, x-run-id, x-tenant-id, x-application-id, x-principal-id',
+    'access-control-max-age': '600',
+  })
+  res.end()
+  return true
 }
 
 function loadConsole(config) {
@@ -117,6 +149,7 @@ export async function createPlatform(config = loadConfig()) {
   const cipher = new CredentialCipher({ dataDir: config.dataDir, key: config.encryptionKey })
   const credentials = new CredentialManager({ store, cipher, config })
   const users = new UserManager({ store, config })
+  const apiKeys = new ApiKeyManager({ store })
   const models = new ModelManager({ store, credentials, config })
   const skills = new SkillManager({ store, config })
   const mcp = new McpManager({ store, credentials })
@@ -139,10 +172,11 @@ export async function createPlatform(config = loadConfig()) {
   const agents = new AgentManager({ store, config, profiles, skills, workspaces, adapter })
   const events = new EventManager({ store })
   const service = new RuntimeService({ store, config, profiles, agents, workspaces, adapter, workers, events, log })
+  const compat = new OpenAICompat({ store, models, service, log })
   const interrupted = store.failInterruptedRuns(nowIso())
   if (interrupted) log(`marked ${interrupted} interrupted run(s) as FAILED`)
 
-  const resources = { credentials, users, models, skills, mcp, workspaces, sandboxes }
+  const resources = { credentials, users, apiKeys, models, skills, mcp, workspaces, sandboxes }
 
   let consoleHtml = ''
   try {
@@ -155,6 +189,11 @@ export async function createPlatform(config = loadConfig()) {
     const url = new URL(req.url || '/', 'http://runtime.local')
     const pathname = url.pathname.replace(/\/+$/, '') || '/'
     const method = req.method || 'GET'
+
+    // 每个响应都带 request id，外部调用可以拿它对着日志排查问题。
+    const requestId = String(req.headers['x-request-id'] || '').trim().slice(0, 120) || newId('req')
+    res.setHeader('x-request-id', requestId)
+    if (applyCors(req, res, config)) return
 
     if ((pathname === '/' || pathname === '/index.html') && method === 'GET') {
       if (!consoleHtml) throw new PlatformError('UI_UNAVAILABLE', 'web console is not available', 404)
@@ -175,10 +214,13 @@ export async function createPlatform(config = loadConfig()) {
     if (!pathname.startsWith('/v1')) {
       throw new PlatformError('NOT_FOUND', 'route not found', 404)
     }
+    if (pathname === '/v1/openapi.json' && method === 'GET') {
+      return sendJson(res, 200, openapiDocument(config))
+    }
     if (pathname === '/v1/auth/login' && method === 'POST') {
       return sendJson(res, 200, users.login(await readJsonBody(req)))
     }
-    const ctx = authenticate(req, { config, store, users })
+    const ctx = authenticate(req, { config, store, users, apiKeys })
     const parts = pathname.split('/').filter(Boolean).slice(1)
     if (!parts.length) throw new PlatformError('NOT_FOUND', 'route not found', 404)
     const [collection, id, sub, subId] = parts
@@ -205,6 +247,21 @@ export async function createPlatform(config = loadConfig()) {
       } else if (!sub && method === 'GET') {
         return sendJson(res, 200, users.get(id))
       }
+    }
+
+    if (collection === 'api-keys') {
+      if (!id) {
+        if (method === 'GET') return sendJson(res, 200, { items: apiKeys.list(ctx) })
+        if (method === 'POST') return sendJson(res, 201, apiKeys.create(ctx, body))
+      } else if (!sub && method === 'DELETE') {
+        return sendJson(res, 200, apiKeys.revoke(ctx, id))
+      }
+    }
+    if (collection === 'chat' && id === 'completions' && !sub && method === 'POST') {
+      // OpenAI-compatible entry point: any OpenAI SDK can point its base_url
+      // here and keep using chat.completions. Streaming writes the SSE itself.
+      const payload = await compat.handle(ctx, body, { res, stream: body.stream === true, openSse })
+      return payload === undefined ? undefined : sendJson(res, 200, payload)
     }
 
     if (collection === 'credentials') {
@@ -395,6 +452,8 @@ export async function createPlatform(config = loadConfig()) {
         if (!res.writableEnded) res.end()
         return
       }
+      const requestId = res.getHeader('x-request-id')
+      if (requestId) body.error.request_id = requestId
       sendJson(res, status, body)
     })
   })

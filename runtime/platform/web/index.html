@@ -184,7 +184,7 @@ const App = {
   page: 'chat',
   auth: null,
   users: [],
-  data: { models: [], skills: [], mcp: [], credentials: [], sessions: [] },
+  data: { models: [], skills: [], mcp: [], credentials: [], sessions: [], apiKeys: [] },
   chat: { sessionId: null, messages: [], streaming: false, runId: null, modelId: null, skills: [], mcp: [] },
   testing: {},
 };
@@ -338,7 +338,7 @@ App.logout = async function () {
   if (App.auth) forgetToken(App.auth.user.username);
   App.auth = null;
   saveAuth();
-  App.data = { models: [], skills: [], mcp: [], credentials: [], sessions: [] };
+  App.data = { models: [], skills: [], mcp: [], credentials: [], sessions: [], apiKeys: [] };
   App.chat = { sessionId: null, messages: [], streaming: false, runId: null, modelId: null, skills: [], mcp: [] };
   renderLogin();
 };
@@ -380,6 +380,7 @@ App.switchUser = async function (username) {
 const NAV = [
   ['chat', '⌘', '聊天'],
   ['models', '◎', '模型'],
+  ['api', '⚿', 'API 接入'],
   ['skills', '✦', 'Skill'],
   ['mcp', '⇄', 'MCP Server'],
   ['users', '☺', '用户'],
@@ -408,23 +409,24 @@ App.reload = async function () {
 
 // ---- data -----------------------------------------------------------------
 async function loadAll() {
-  const [models, skills, mcp, credentials, sessions] = await Promise.all([
+  const [models, skills, mcp, credentials, sessions, apiKeys] = await Promise.all([
     api('GET', '/v1/models'),
     api('GET', '/v1/skills'),
     api('GET', '/v1/mcp-servers'),
     api('GET', '/v1/credentials'),
     api('GET', '/v1/sessions'),
+    api('GET', '/v1/api-keys'),
   ]);
   App.data = {
     models: models.items, skills: skills.items, mcp: mcp.items,
-    credentials: credentials.items, sessions: sessions.items,
+    credentials: credentials.items, sessions: sessions.items, apiKeys: apiKeys.items,
   };
   if (!App.chat.modelId && App.data.models.length) App.chat.modelId = App.data.models[0].id;
 }
 
 function renderPage() {
   const views = {
-    chat: renderChat, models: renderModels, skills: renderSkills,
+    chat: renderChat, models: renderModels, api: renderApi, skills: renderSkills,
     mcp: renderMcp, users: renderUsers,
   };
   const view = views[App.page];
@@ -1017,6 +1019,150 @@ App.enableNoAuth = async function (modelId) {
     await loadAll();
     renderPage();
     toast('已设为「无需鉴权」，现在可以直接测试连接并聊天', 'ok');
+  } catch (error) { fail(error); }
+};
+
+// ---- api access -----------------------------------------------------------
+let API_SNIPPETS = {};
+
+function apiBase() {
+  return location.origin + '/v1';
+}
+
+function snippetBox(key, label) {
+  return '<div style="margin-top:12px">' +
+    '<div class="row" style="justify-content:space-between;align-items:center">' +
+      '<span class="muted small">' + esc(label) + '</span>' +
+      '<button class="btn ghost" style="padding:2px 8px" onclick="App.copySnippet(\'' + key + '\')">复制</button>' +
+    '</div>' +
+    '<pre class="code-box" style="white-space:pre-wrap;margin-top:4px">' + esc(API_SNIPPETS[key] || '') + '</pre>' +
+  '</div>';
+}
+
+function renderApi() {
+  const origin = location.origin;
+  const base = apiBase();
+  const keys = App.data.apiKeys || [];
+  const first = App.data.models[0];
+  const modelId = first ? first.id : 'mdl_你的模型id';
+  API_SNIPPETS = {
+    curl: 'curl ' + base + '/chat/completions \\\n' +
+      '  -H "Authorization: Bearer $RUNTIME_API_KEY" \\\n' +
+      '  -H "Content-Type: application/json" \\\n' +
+      '  -d \'{"model":"' + modelId + '","messages":[{"role":"user","content":"你好"}]}\'',
+    python: 'from openai import OpenAI\n\n' +
+      'client = OpenAI(api_key="' + 'rtk_你的Key' + '", base_url="' + base + '")\n' +
+      'resp = client.chat.completions.create(\n' +
+      '    model="' + modelId + '",\n' +
+      '    messages=[{"role": "user", "content": "你好"}],\n' +
+      ')\n' +
+      'print(resp.choices[0].message.content)',
+    node: "import OpenAI from 'openai'\n\n" +
+      'const client = new OpenAI({\n' +
+      '  apiKey: process.env.RUNTIME_API_KEY,\n' +
+      '  baseURL: "' + base + '",\n' +
+      '})\n' +
+      'const res = await client.chat.completions.create({\n' +
+      '  model: "' + modelId + '",\n' +
+      '  messages: [{ role: "user", content: "你好" }],\n' +
+      '})\n' +
+      'console.log(res.choices[0].message.content)',
+    native: '# 原生接口：会话 + 运行事件流（SSE）\n' +
+      'SESSION=$(curl -s ' + base + '/sessions \\\n' +
+      '  -H "Authorization: Bearer $RUNTIME_API_KEY" -H "Content-Type: application/json" \\\n' +
+      '  -d \'{"model_ref":"' + modelId + '"}\' | node -e "let s=\'\';process.stdin.on(\'data\',d=>s+=d).on(\'end\',()=>console.log(JSON.parse(s).id))")\n\n' +
+      'curl -N ' + base + '/sessions/$SESSION/messages \\\n' +
+      '  -H "Authorization: Bearer $RUNTIME_API_KEY" -H "Content-Type: application/json" \\\n' +
+      '  -d \'{"input":"你好","stream":true}\'',
+  };
+
+  const created = App.createdKey;
+  if (created?.key) API_SNIPPETS.secret = created.key;
+
+  const keyList = keys.length
+    ? keys.map((item) => {
+        const active = item.status === 'active';
+        return '<div class="list-item"><div class="grow">' +
+          '<div class="title">' + esc(item.name) + ' <span class="tag ' + (active ? 'ok' : '') + '">' + (active ? '有效' : '已撤销') + '</span></div>' +
+          '<div class="muted small mono" style="margin-top:4px">' + esc(item.key_prefix) + '</div>' +
+          '<div class="muted small" style="margin-top:4px">创建 ' + fmtTime(item.created_at) +
+            (item.last_used_at ? ' · 最近使用 ' + fmtTime(item.last_used_at) : ' · 还没用过') + '</div>' +
+        '</div>' +
+        (active ? '<button class="btn ghost danger" onclick="App.revokeApiKey(\'' + esc(item.id) + '\',\'' + esc(item.name) + '\')">撤销</button>' : '') +
+        '</div>';
+      }).join('')
+    : '<div class="empty">还没有 API Key</div>';
+
+  const createdPanel = created?.key
+    ? '<div class="card" style="margin-bottom:18px;border-color:var(--ok)"><h2>新 Key 已生成（只显示这一次）</h2>' +
+        '<div class="row">' +
+          '<input class="mono" readonly style="flex:1" value="' + esc(created.key) + '" onclick="this.select()" />' +
+          '<button class="btn primary" onclick="App.copySnippet(\'secret\')">复制</button>' +
+        '</div>' +
+        '<div class="help" style="margin-top:8px">' + esc(created.notice || '') + ' 关闭这个提示后就看不到明文了。</div>' +
+      '</div>'
+    : '';
+
+  return '<h1>API 接入</h1>' +
+    '<p class="sub">生成一个 API Key，就能用任何 OpenAI SDK / curl 直接调用这个 Runtime：模型、Skill、MCP 都在服务端配好，客户端只发消息。</p>' +
+    createdPanel +
+    '<div class="split">' +
+      '<div class="card"><h2>生成 API Key</h2>' +
+        '<label class="field"><span>名称（方便自己辨认）</span><input id="akName" autocomplete="off" placeholder="例如 本地脚本 / 服务端集成" /></label>' +
+        '<button class="btn primary" style="width:100%" onclick="App.createApiKey()">生成 Key</button>' +
+        '<div class="help" style="margin-top:8px">Key 以 rtk_ 开头，服务端只存哈希，明文只显示一次；调用时放在 <span class="mono">Authorization: Bearer</span> 里。换人使用就撤销旧 Key。</div>' +
+        '<div style="height:1px;background:var(--line);margin:16px 0"></div>' +
+        '<div class="muted small">接口地址</div>' +
+        '<div class="mono" style="margin-top:4px">' + esc(base) + '</div>' +
+        '<div class="muted small" style="margin-top:10px">可用的模型 id</div>' +
+        '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">' +
+          (App.data.models.length
+            ? App.data.models.map((item) => '<span class="tag accent mono">' + esc(item.id) + '</span>').join('')
+            : '<span class="tag warn">先去「模型」页接入一个模型</span>') +
+        '</div>' +
+        '<div class="help" style="margin-top:10px">model 字段也接受模型名（如 ' + esc(first ? first.name : 'deepseek-chat') + '）。完整接口见 <span class="mono">GET /v1/openapi.json</span>。</div>' +
+      '</div>' +
+      '<div class="card"><h2>我的 API Key</h2>' + keyList + '</div>' +
+    '</div>' +
+    '<div class="card" style="margin-top:18px"><h2>调用示例</h2>' +
+      snippetBox('curl', 'curl') +
+      snippetBox('python', 'Python（OpenAI SDK）') +
+      snippetBox('node', 'Node.js（OpenAI SDK）') +
+      snippetBox('native', '原生会话接口（SSE）') +
+      '<div class="help" style="margin-top:10px">stream=true 时返回 SSE：OpenAI 兼容端点逐段吐 <span class="mono">data: {...}</span> 并以 <span class="mono">data: [DONE]</span> 结束；原生端点返回 runtime 统一事件（run.started / message.delta / tool.* / run.completed）。</div>' +
+    '</div>';
+}
+
+App.createApiKey = async function () {
+  const input = document.getElementById('akName');
+  const name = input ? input.value.trim() : '';
+  try {
+    const created = await api('POST', '/v1/api-keys', { name: name || undefined });
+    App.createdKey = created;
+    await loadAll();
+    renderPage();
+    toast('API Key 已生成，只显示这一次，请立即复制', 'ok');
+  } catch (error) { fail(error); }
+};
+
+App.copySnippet = async function (key) {
+  const text = API_SNIPPETS[key];
+  if (!text) { toast('没有可复制的内容', 'err'); return; }
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('已复制到剪贴板', 'ok');
+  } catch {
+    toast('复制失败：请手动选中文本复制', 'err');
+  }
+};
+
+App.revokeApiKey = async function (id, name) {
+  try {
+    await api('DELETE', '/v1/api-keys/' + id);
+    if (App.createdKey?.id === id) App.createdKey = null;
+    await loadAll();
+    renderPage();
+    toast('已撤销「' + name + '」，用它发起的请求会返回 401', 'ok');
   } catch (error) { fail(error); }
 };
 

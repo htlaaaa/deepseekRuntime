@@ -1,14 +1,14 @@
 {
-  "stamp": "2026-12-16T02-45-13-116Z",
+  "stamp": "2026-12-16T03-25-36-515Z",
   "node": "v24.21.0",
-  "dataDir": "D:\\trae\\deepseekRuntime\\runtime\\platform\\data\\e2e-2026-12-16T02-45-13-116Z",
-  "passed": 32,
+  "dataDir": "D:\\trae\\deepseekRuntime\\runtime\\platform\\data\\e2e-2026-12-16T03-25-36-515Z",
+  "passed": 34,
   "failed": 0,
   "results": [
     {
       "name": "healthz is public and reports engine status",
       "ok": true,
-      "ms": 13,
+      "ms": 15,
       "detail": "node=v24.21.0 engine=harness"
     },
     {
@@ -20,103 +20,103 @@
     {
       "name": "credential is encrypted at rest and never echoed",
       "ok": true,
-      "ms": 20,
+      "ms": 22,
       "detail": "AES-GCM at rest; absent from responses and DB files"
     },
     {
       "name": "model registry references credential and blocks unsafe deletes",
       "ok": true,
-      "ms": 22,
-      "detail": "model=mdl_9fbc96dc0402002ea9ec6776 credential ref protected"
+      "ms": 21,
+      "detail": "model=mdl_69f49fe061dac1751411ddf2 credential ref protected"
     },
     {
       "name": "skill registry validates SKILL.md and metadata",
       "ok": true,
-      "ms": 7,
-      "detail": "skl_fd23cb517648d275359d1938 (example-skill)"
+      "ms": 8,
+      "detail": "skl_69554c9181c205aaa92906f1 (example-skill)"
     },
     {
       "name": "MCP registry separates config from credentials",
       "ok": true,
-      "ms": 30,
+      "ms": 24,
       "detail": "bearer/api_key materialized only in engine config; config.headers rejects secrets"
     },
     {
       "name": "agent profile create + version snapshot isolation",
       "ok": true,
-      "ms": 46,
-      "detail": "profile apro_5d7517fec42d6808293504e5 v1/v2 snapshots; agent1 pinned v1, agent2 pinned v2"
+      "ms": 41,
+      "detail": "profile apro_103ebb8aa372d21d4f76d2dd v1/v2 snapshots; agent1 pinned v1, agent2 pinned v2"
     },
     {
       "name": "session create + non-stream message runs on real Harness engine",
       "ok": true,
-      "ms": 6012,
-      "detail": "run run_bc6e280054ffa8466b608d91 completed; system prompt + skill catalog verified via relay log"
+      "ms": 6135,
+      "detail": "run run_83da09a309d4a0614a2a7c53 completed; system prompt + skill catalog verified via relay log"
     },
     {
       "name": "SSE streaming emits unified runtime events",
       "ok": true,
-      "ms": 102,
-      "detail": "5 SSE events for run_b5d8a265ac55b9e4cc7b1e37"
+      "ms": 111,
+      "detail": "5 SSE events for run_7a120954b5bf7518a6e35b42"
     },
     {
       "name": "multi-turn context is preserved across turns",
       "ok": true,
-      "ms": 112,
+      "ms": 114,
       "detail": "roles=system,user,user,user,assistant,user,assistant,user"
     },
     {
       "name": "tool call emits tool.started/tool.completed and persists result",
       "ok": true,
-      "ms": 957,
+      "ms": 1047,
       "detail": "tool=pwsh call=call_e2e_shell"
     },
     {
       "name": "skill call emits skill.started/skill.completed from staged skill dir",
       "ok": true,
-      "ms": 190,
+      "ms": 178,
       "detail": "skill=example-skill"
     },
     {
       "name": "session history and run event queries return persisted data",
       "ok": true,
-      "ms": 9,
+      "ms": 13,
       "detail": "14 messages, 5 events for first run"
     },
     {
       "name": "in-flight run rejects concurrent turn and supports cancel + resume",
       "ok": true,
-      "ms": 6546,
+      "ms": 6891,
       "detail": "busy=409, cancel completed, resumed turn ok"
     },
     {
       "name": "session cancel endpoint cancels active run and close/resume work",
       "ok": true,
-      "ms": 258,
+      "ms": 335,
       "detail": "worker shared; close -> 409 -> resume ok; delete -> 404"
     },
     {
       "name": "tenant and principal isolation enforced from auth context",
       "ok": true,
-      "ms": 22,
+      "ms": 30,
       "detail": "cross-tenant resources/sessions/runs 404; cross-principal 404"
     },
     {
       "name": "profile version isolation holds on a second worker",
       "ok": true,
-      "ms": 5840,
+      "ms": 6416,
       "detail": "agent2 uses v2 prompt/model; agent1 requests stay on v1"
     },
     {
       "name": "worker pids, patch files and specs contain no plaintext secrets",
       "ok": true,
-      "ms": 6,
+      "ms": 4,
       "detail": "2 workers; patch/staging/sandbox records verified"
     },
     {
       "name": "agent delete closes sessions and removes agent",
       "ok": true,
-      "ms": 96,
+      "ms": 161,
       "detail": "agent2 deleted; sessions closed; profile soft-deleted without mutating agent1"
     },
     {
@@ -128,74 +128,86 @@
     {
       "name": "model provider probe performs a real completion and reports failures",
       "ok": true,
-      "ms": 28,
-      "detail": "ok probe 3ms; network failure surfaced as PROBE_NETWORK_ERROR"
+      "ms": 27,
+      "detail": "ok probe 2ms; network failure surfaced as PROBE_NETWORK_ERROR"
     },
     {
       "name": "skill upload stores files per tenant and enforces versioning",
       "ok": true,
-      "ms": 38,
+      "ms": 45,
       "detail": "files + zip uploads; duplicate 409; tenant isolation 404"
     },
     {
       "name": "real stdio MCP: credential injection, tool discovery and authorization",
       "ok": true,
-      "ms": 221,
+      "ms": 177,
       "detail": "discovered echo,secret via real stdio process; authorization + rejection enforced"
     },
     {
       "name": "authorized MCP tools reach the model while unauthorized ones stay hidden",
       "ok": true,
-      "ms": 6687,
+      "ms": 6750,
       "detail": "model sees mcp__fixture-echo__echo"
     },
     {
       "name": "real HTTP MCP discovery over streamable HTTP",
       "ok": true,
-      "ms": 205,
+      "ms": 230,
       "detail": "streamable-http discovery returned echo,secret"
     },
     {
       "name": "probe never fakes success: auth, model and network failures are reported verbatim",
       "ok": true,
-      "ms": 212,
+      "ms": 248,
       "detail": "stub 200 / 401 / 404 / refused each reported honestly"
     },
     {
       "name": "model edits are live and deleting a referenced model force-repairs profiles",
       "ok": true,
-      "ms": 30,
+      "ms": 80,
       "detail": "edit -> live; delete -> readable 409 + force -> needs_repair + clear session error"
     },
     {
       "name": "credential deletion is impact-aware and later use fails clearly",
       "ok": true,
-      "ms": 33,
+      "ms": 97,
       "detail": "credential impact listed; forced delete surfaces MODEL_CREDENTIAL_MISSING with a repair hint"
     },
     {
       "name": "console model form: inline key persists, no-auth endpoints run, bad URLs are rejected",
       "ok": true,
-      "ms": 6406,
+      "ms": 6704,
       "detail": "inline key bound + verified, no-auth endpoint probed and ran, autofilled base_url rejected per field"
     },
     {
       "name": "data lives on disk and the backup export is real",
       "ok": true,
-      "ms": 8,
+      "ms": 26,
       "detail": "storage 4096B on disk; backup has 6 models, 4 sessions, 10 messages"
     },
     {
       "name": "chat runs from model + skills + mcp without a user-visible profile",
       "ok": true,
-      "ms": 6676,
+      "ms": 7016,
       "detail": "session created straight from model/skill/mcp; tools + skill reached the model"
     },
     {
       "name": "user accounts: token login is authoritative and data stays isolated",
       "ok": true,
-      "ms": 298,
+      "ms": 249,
       "detail": "login/me/logout work; token wins over spoofed headers; users cannot see each other"
+    },
+    {
+      "name": "API keys authenticate OpenAI-compatible chat completions",
+      "ok": true,
+      "ms": 6597,
+      "detail": "key=rtk_fc271b00… model=mdl_ed703e8ce452b468082ef44e warm session reused"
+    },
+    {
+      "name": "OpenAI-compatible streaming emits SSE chunks and revoked keys are rejected",
+      "ok": true,
+      "ms": 357,
+      "detail": "streamed chunks match, [DONE] present, revoked key -> 401"
     }
   ]
 }

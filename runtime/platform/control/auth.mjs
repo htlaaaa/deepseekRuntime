@@ -3,6 +3,7 @@ import { PlatformError } from '../lib/errors.mjs'
 import { nowIso } from '../lib/ids.mjs'
 
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$/
+const API_KEY_PREFIX = 'rtk_'
 
 function safeEqual(a, b) {
   const left = Buffer.from(String(a))
@@ -25,7 +26,7 @@ export function bearerToken(req) {
   return match ? match[1].trim() : ''
 }
 
-export function authenticate(req, { config, store, users }) {
+export function authenticate(req, { config, store, users, apiKeys }) {
   const token = bearerToken(req)
 
   // 1) A real user session token wins: the tenant/principal come from the
@@ -37,7 +38,17 @@ export function authenticate(req, { config, store, users }) {
     }
   }
 
-  // 2) Platform service token (CLI, CI, admin) keeps the explicit headers.
+  // 2) Machine-facing API keys (`rtk_...`) resolve to their owner's context.
+  //    An unknown or revoked key is a hard 401 instead of falling through.
+  if (token && token.startsWith(API_KEY_PREFIX)) {
+    const resolved = apiKeys?.resolve(token)
+    if (!resolved) {
+      throw new PlatformError('UNAUTHORIZED', 'API Key 无效或已被撤销，请在控制台「API 接入」重新生成', 401)
+    }
+    return { ...resolved, roles: [], permissions: [] }
+  }
+
+  // 3) Platform service token (CLI, CI, admin) keeps the explicit headers.
   if (config.token) {
     if (!token || !safeEqual(token, config.token)) {
       throw new PlatformError('UNAUTHORIZED', '未登录或登录已失效，请先用用户名密码登录', 401)

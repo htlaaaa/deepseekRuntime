@@ -1155,6 +1155,117 @@ try {
     assert(afterLogout.status === 401, `revoked token -> ${afterLogout.status}`)
     return 'login/me/logout work; token wins over spoofed headers; users cannot see each other'
   })
+
+  await test('API keys authenticate OpenAI-compatible chat completions', async () => {
+    // A dedicated model so this test does not depend on models other tests edit.
+    const credential = await httpJson('POST', '/v1/credentials', {
+      body: { name: 'compat-cred', value: SECRET },
+    })
+    assert(credential.status === 201, `compat credential -> ${credential.status}`)
+    const model = await httpJson('POST', '/v1/models', {
+      body: {
+        name: 'compat-model',
+        model: 'compat-model',
+        base_url: `http://127.0.0.1:${mockPort}/v1`,
+        credential_id: credential.json.id,
+      },
+    })
+    assert(model.status === 201, `compat model -> ${model.status} ${JSON.stringify(model.json)}`)
+
+    const spec = await fetch(`${BASE}/v1/openapi.json`)
+    const specJson = await spec.json()
+    assert(spec.status === 200 && specJson.paths?.['/v1/chat/completions'], `openapi -> ${spec.status}`)
+
+    const created = await httpJson('POST', '/v1/api-keys', { body: { name: 'e2e-key' } })
+    assert(created.status === 201 && created.json.key?.startsWith('rtk_'), `create key -> ${created.status} ${JSON.stringify(created.json)}`)
+    assert(created.json.key_prefix && !created.json.key_prefix.includes(created.json.key.slice(4)), 'key prefix leaks the full key')
+    const key = created.json.key
+    state.apiKeyId = created.json.id
+
+    const listed = await httpJson('GET', '/v1/api-keys')
+    assert(listed.status === 200 && listed.json.items.some((item) => item.id === created.json.id), 'created key missing from list')
+    assert(!JSON.stringify(listed.json).includes(key), 'plaintext key echoed in list')
+    const otherTenant = await httpJson('GET', '/v1/api-keys', { ctx: TENANT_B })
+    assert(otherTenant.json.items.length === 0, 'api keys leaked across tenants')
+
+    const badModel = await httpJson('POST', '/v1/chat/completions', {
+      token: key,
+      ctx: {},
+      body: { model: 'no-such-model', messages: [{ role: 'user', content: 'hi' }] },
+    })
+    assert(badModel.status === 404 && badModel.json.error.code === 'MODEL_NOT_FOUND', `unknown model -> ${badModel.status} ${JSON.stringify(badModel.json)}`)
+
+    const first = await httpJson('POST', '/v1/chat/completions', {
+      token: key,
+      ctx: {},
+      body: { model: model.json.id, messages: [{ role: 'user', content: 'compat hello' }] },
+    })
+    assert(first.status === 200, `compat call -> ${first.status} ${JSON.stringify(first.json)}`)
+    assert(first.json.object === 'chat.completion' && first.json.id?.startsWith('chatcmpl-'), `completion shape: ${JSON.stringify(first.json).slice(0, 300)}`)
+    assert(first.json.choices?.[0]?.message?.content === 'REAL-OK model=compat-model', `content: ${JSON.stringify(first.json.choices)}`)
+    assert(first.json.usage?.total_tokens > 0, `usage: ${JSON.stringify(first.json.usage)}`)
+    assert(first.headers.get('x-request-id'), 'x-request-id header missing')
+
+    // Same conversation continues on the reused session: only the new turn is
+    // sent, the engine already holds the earlier one.
+    const second = await httpJson('POST', '/v1/chat/completions', {
+      token: key,
+      ctx: {},
+      body: {
+        model: 'compat-model',
+        messages: [
+          { role: 'user', content: 'compat hello' },
+          { role: 'assistant', content: first.json.choices[0].message.content },
+          { role: 'user', content: 'second turn' },
+        ],
+      },
+    })
+    assert(second.status === 200 && second.json.choices[0].message.content === 'REAL-OK model=compat-model', `second turn -> ${JSON.stringify(second.json?.error ?? second.status)}`)
+    const log = await readMockLog(mockLog)
+    const request = log.at(-1)
+    assert(request.allText.includes('second turn') && request.allText.includes('compat hello'), 'reused session lost earlier context')
+    const sessions = await httpJson('GET', '/v1/sessions')
+    assert(sessions.json.items.filter((item) => item.title === 'API · compat-model').length === 1, 'compat conversation should reuse one session')
+    return `key=${created.json.key_prefix} model=${model.json.id} warm session reused`
+  })
+
+  await test('OpenAI-compatible streaming emits SSE chunks and revoked keys are rejected', async () => {
+    const created = await httpJson('POST', '/v1/api-keys', { body: { name: 'e2e-stream-key' } })
+    const key = created.json.key
+    const res = await fetch(`${BASE}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model: 'compat-model',
+        stream: true,
+        messages: [{ role: 'user', content: 'stream turn' }],
+      }),
+      signal: AbortSignal.timeout(180_000),
+    })
+    assert(res.status === 200, `stream status -> ${res.status}`)
+    assert((res.headers.get('content-type') || '').includes('text/event-stream'), `stream content-type: ${res.headers.get('content-type')}`)
+    const text = await res.text()
+    const payloads = text.split('\n\n')
+      .filter((block) => block.startsWith('data: '))
+      .map((block) => block.slice(6).trim())
+    assert(payloads.at(-1) === '[DONE]', `stream must end with [DONE]: ${payloads.at(-1)}`)
+    const chunks = payloads.filter((item) => item !== '[DONE]').map((item) => JSON.parse(item))
+    assert(chunks[0]?.choices?.[0]?.delta?.role === 'assistant', `first chunk: ${JSON.stringify(chunks[0])}`)
+    const content = chunks.map((chunk) => chunk.choices?.[0]?.delta?.content ?? '').join('')
+    assert(content === 'REAL-OK model=compat-model', `streamed content: ${JSON.stringify(content)}`)
+    const finish = chunks.at(-1)?.choices?.[0]?.finish_reason
+    assert(finish === 'stop', `finish_reason: ${finish}`)
+
+    const revoked = await httpJson('DELETE', `/v1/api-keys/${created.json.id}`)
+    assert(revoked.status === 200 && revoked.json.revoked === true, `revoke -> ${revoked.status}`)
+    const afterRevoke = await httpJson('POST', '/v1/chat/completions', {
+      token: key,
+      ctx: {},
+      body: { model: 'compat-model', messages: [{ role: 'user', content: 'after revoke' }] },
+    })
+    assert(afterRevoke.status === 401 && afterRevoke.json.error.code === 'UNAUTHORIZED', `revoked key -> ${afterRevoke.status} ${JSON.stringify(afterRevoke.json)}`)
+    return 'streamed chunks match, [DONE] present, revoked key -> 401'
+  })
 } finally {
   try {
     await platform.close()

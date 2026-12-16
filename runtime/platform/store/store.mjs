@@ -150,6 +150,65 @@ export class ControlStore {
     return this.run('DELETE FROM user_tokens WHERE token_hash = ?', [tokenHash])
   }
 
+  // ---- api keys ------------------------------------------------------------
+
+  insertApiKey(row) {
+    this.run(
+      `INSERT INTO api_keys (id, tenant_id, application_id, user_id, name, key_hash, key_prefix, scopes_json, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)`,
+      [
+        row.id, row.tenant_id, row.application_id, row.user_id, row.name ?? '',
+        row.key_hash, row.key_prefix, JSON.stringify(row.scopes ?? []), row.created_at,
+      ],
+    )
+    return this.getApiKey(row.id)
+  }
+
+  apiKeyFromRow(row) {
+    if (!row) return null
+    return {
+      id: row.id,
+      tenant_id: row.tenant_id,
+      application_id: row.application_id,
+      user_id: row.user_id,
+      name: row.name,
+      key_prefix: row.key_prefix,
+      scopes: parseJson(row.scopes_json, []),
+      status: row.status,
+      last_used_at: row.last_used_at,
+      created_at: row.created_at,
+      revoked_at: row.revoked_at,
+    }
+  }
+
+  getApiKeyRow(id) {
+    return this.get('SELECT * FROM api_keys WHERE id = ?', [id])
+  }
+
+  getApiKey(id) {
+    return this.apiKeyFromRow(this.getApiKeyRow(id))
+  }
+
+  getApiKeyRowByHash(keyHash) {
+    return this.get('SELECT * FROM api_keys WHERE key_hash = ?', [keyHash])
+  }
+
+  listApiKeys(tenantId, userId) {
+    return this.all(
+      'SELECT * FROM api_keys WHERE tenant_id = ? AND user_id = ? ORDER BY created_at DESC',
+      [tenantId, userId],
+    ).map((row) => this.apiKeyFromRow(row))
+  }
+
+  touchApiKey(id, now) {
+    this.run('UPDATE api_keys SET last_used_at = ? WHERE id = ?', [now, id])
+  }
+
+  revokeApiKey(id, now) {
+    this.run("UPDATE api_keys SET status = 'revoked', revoked_at = ? WHERE id = ?", [now, id])
+    return this.getApiKey(id)
+  }
+
   // ---- credentials ---------------------------------------------------------
 
   insertCredential(row) {
