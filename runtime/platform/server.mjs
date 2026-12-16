@@ -20,6 +20,7 @@ import {
 } from './control/resources.mjs'
 import { ProfileManager, AgentManager } from './control/agents.mjs'
 import { UserManager } from './control/users.mjs'
+import { storageInfo, exportBackup } from './control/backup.mjs'
 import { WorkerManager } from './control/workers.mjs'
 import { EventManager, RuntimeService } from './control/runtime.mjs'
 import { HarnessAdapter } from './engine/harness-adapter.mjs'
@@ -330,6 +331,19 @@ export async function createPlatform(config = loadConfig()) {
     if (collection === 'usage' && method === 'GET' && !id) {
       const limit = Math.min(500, Math.max(1, Number(url.searchParams.get('limit') || 100)))
       return sendJson(res, 200, { items: store.listUsage(ctx.tenant_id, limit) })
+    }
+    if (collection === 'system' && id === 'storage' && !sub && method === 'GET') {
+      return sendJson(res, 200, storageInfo({ store, config, ctx }))
+    }
+    if (collection === 'backup' && id === 'export' && !sub && method === 'GET') {
+      const bundle = exportBackup({ store, config, ctx })
+      const payload = JSON.stringify(bundle, null, 2)
+      res.writeHead(200, {
+        'content-type': 'application/json; charset=utf-8',
+        'content-disposition': `attachment; filename="runtime-backup-${String(bundle.exported_at).replace(/[:.]/g, '-')}.json"`,
+        'content-length': Buffer.byteLength(payload),
+      })
+      return res.end(payload)
     }
     throw new PlatformError('NOT_FOUND', 'route not found', 404)
   }

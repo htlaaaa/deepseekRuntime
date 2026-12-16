@@ -259,6 +259,7 @@ export class ControlStore {
       max_output: row.max_output,
       parameters: parseJson(row.parameters_json, {}),
       capabilities: parseJson(row.capabilities_json, {}),
+      auth_mode: (parseJson(row.parameters_json, {}).auth_mode === 'none' ? 'none' : 'key'),
       status: row.status,
       created_at: row.created_at,
       updated_at: row.updated_at,

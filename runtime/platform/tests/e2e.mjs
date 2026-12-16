@@ -1012,6 +1012,83 @@ try {
     return 'credential impact listed; forced delete surfaces MODEL_CREDENTIAL_MISSING with a repair hint'
   })
 
+  await test('console model form: inline key persists, no-auth endpoints run, bad URLs are rejected', async () => {
+    const port = await freePort()
+    const proc = spawn(NODE, [path.join(HERE, 'fixtures', 'llm', 'stub-provider.mjs'), '--port', String(port)], {
+      stdio: ['ignore', 'ignore', 'pipe'],
+    })
+    try {
+      await waitPort(port)
+      const stubBase = `http://127.0.0.1:${port}/v1`
+
+      // 1. A key typed into the form is encrypted, bound and usable afterwards.
+      const created = await httpJson('POST', '/v1/models', {
+        body: { name: 'inline-key-model', model: 'good-model', base_url: stubBase, api_key: 'good-key' },
+      })
+      assert(created.status === 201, `create inline -> ${created.status} ${JSON.stringify(created.json).slice(0, 300)}`)
+      assert(Boolean(created.json.credential_id), `inline key not bound: ${JSON.stringify(created.json).slice(0, 300)}`)
+      assert(created.json.saved_credential?.created === true, `saved_credential: ${JSON.stringify(created.json.saved_credential)}`)
+      assert(!JSON.stringify(created.json).includes('good-key'), 'inline key echoed back')
+
+      const savedProbe = await httpJson('POST', `/v1/models/${created.json.id}/test`)
+      assert(savedProbe.json.ok === true, `saved model probe -> ${JSON.stringify(savedProbe.json).slice(0, 300)}`)
+      assert(savedProbe.json.target.has_key === true && Boolean(savedProbe.json.target.credential?.name), `probe target: ${JSON.stringify(savedProbe.json.target)}`)
+
+      // 2. The draft probe saves the very key it verified.
+      const draftProbe = await httpJson('POST', '/v1/models/test', {
+        body: { name: 'draft-model', base_url: stubBase, model: 'good-model', api_key: 'good-key' },
+      })
+      assert(draftProbe.json.ok === true && Boolean(draftProbe.json.saved_credential?.id), `draft probe: ${JSON.stringify(draftProbe.json).slice(0, 300)}`)
+      assert(draftProbe.json.steps.some((step) => step.id === 'persist'), 'persist step missing')
+
+      // 3. auth_mode none: no key required, nothing sent in Authorization.
+      const noAuth = await httpJson('POST', '/v1/models', {
+        body: { name: 'local-no-auth', model: 'mock-relay-model', base_url: 'http://127.0.0.1:8010/v1', auth_mode: 'none' },
+      })
+      assert(noAuth.status === 201 && noAuth.json.auth_mode === 'none', `no-auth model -> ${noAuth.status} ${JSON.stringify(noAuth.json).slice(0, 200)}`)
+      assert(!noAuth.json.credential_id, 'no-auth model should not bind a credential')
+      const noAuthProbe = await httpJson('POST', `/v1/models/${noAuth.json.id}/test`)
+      assert(noAuthProbe.json.ok === true && noAuthProbe.json.target.auth_mode === 'none', `no-auth probe -> ${JSON.stringify(noAuthProbe.json).slice(0, 300)}`)
+
+      // 4. A browser-autofilled account name in Base URL never reaches the store.
+      const bad = await httpJson('POST', '/v1/models', { body: { name: 'x', model: 'y', base_url: 'admin' } })
+      assert(bad.status === 400 && bad.json.error.details.field === 'base_url', `bad url -> ${bad.status} ${JSON.stringify(bad.json)}`)
+      assert(/Base URL/.test(bad.json.error.message), `bad url message: ${bad.json.error.message}`)
+      const badDraft = await httpJson('POST', '/v1/models/test', { body: { name: 'x', model: 'y', base_url: 'admin' } })
+      assert(badDraft.status === 400 && badDraft.json.error.details.field === 'base_url', `bad draft url -> ${badDraft.status} ${JSON.stringify(badDraft.json)}`)
+      const badHost = await httpJson('POST', '/v1/models', { body: { name: 'x', model: 'y', base_url: 'http://admin/v1' } })
+      assert(badHost.status === 400 && badHost.json.error.details.field === 'base_url', `bad host -> ${badHost.status} ${JSON.stringify(badHost.json)}`)
+
+      // 5. A no-auth model also runs a real turn end to end.
+      const session = await httpJson('POST', '/v1/sessions', { body: { model_ref: noAuth.json.id, model_name: 'local-no-auth' } })
+      assert(session.status === 201, `no-auth session -> ${session.status} ${JSON.stringify(session.json)}`)
+      const run = await httpJson('POST', `/v1/sessions/${session.json.session_id}/messages`, {
+        body: { input: 'no-auth turn', stream: false },
+      })
+      assert(run.status === 200 && run.json.status === 'COMPLETED', `no-auth run -> ${JSON.stringify(run.json?.error ?? run.json).slice(0, 300)}`)
+      return 'inline key bound + verified, no-auth endpoint probed and ran, autofilled base_url rejected per field'
+    } finally {
+      proc.kill()
+    }
+  })
+
+  await test('data lives on disk and the backup export is real', async () => {
+    const storage = await httpJson('GET', '/v1/system/storage')
+    assert(storage.status === 200, `storage -> ${storage.status} ${JSON.stringify(storage.json)}`)
+    assert(storage.json.db_file.endsWith('runtime.db'), `db_file: ${storage.json.db_file}`)
+    assert(storage.json.db_bytes > 0, `db_bytes: ${storage.json.db_bytes}`)
+    assert(storage.json.counts.models >= 1 && storage.json.counts.sessions >= 1, `counts: ${JSON.stringify(storage.json.counts)}`)
+    assert(/SQLite/.test(storage.json.durability), `durability: ${storage.json.durability}`)
+
+    const backup = await httpJson('GET', '/v1/backup/export')
+    assert(backup.status === 200 && backup.json.format === 'dsrt-backup', `backup -> ${backup.status}`)
+    assert(Array.isArray(backup.json.resources?.models) && backup.json.resources.models.length >= 1, 'models missing from backup')
+    assert(Array.isArray(backup.json.sessions) && backup.json.sessions.length >= 1, 'sessions missing from backup')
+    assert(Array.isArray(backup.json.runs) && backup.json.runs.length >= 1, 'messages/runs missing from backup')
+    assert(!JSON.stringify(backup.json).includes('sk-ref-1234'), 'backup leaked a plaintext key')
+    return `storage ${storage.json.db_bytes}B on disk; backup has ${backup.json.resources.models.length} models, ${backup.json.sessions.length} sessions, ${backup.json.runs.length} messages`
+  })
+
   await test('chat runs from model + skills + mcp without a user-visible profile', async () => {
     const session = await httpJson('POST', '/v1/sessions', {
       body: {

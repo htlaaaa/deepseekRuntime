@@ -118,13 +118,14 @@ export async function probeModel(spec, { timeoutMs = 30_000 } = {}) {
   const api = spec.api || 'openai-completions'
   const baseUrl = String(spec.base_url || '').replace(/\/+$/, '')
   const model = String(spec.model || '')
-  const apiKey = spec.api_key || ''
+  const apiKey = spec.auth_mode === 'none' ? '' : (spec.api_key || '')
   const endpoint = endpointFor(api, baseUrl)
   const target = {
     base_url: baseUrl,
     endpoint,
     model,
     api,
+    auth_mode: spec.auth_mode === 'none' ? 'none' : 'key',
     local: isLocalTarget(baseUrl),
     has_key: Boolean(apiKey),
     key_hint: apiKey ? `…${apiKey.slice(-4)}` : null,
@@ -148,7 +149,14 @@ export async function probeModel(spec, { timeoutMs = 30_000 } = {}) {
     }
   }
   steps.push({ id: 'config', label: '请求配置', ok: true, detail: `${api} → ${endpoint} · model=${model}` })
-  if (!apiKey) {
+  if (spec.auth_mode === 'none') {
+    steps.push({
+      id: 'credential',
+      label: '鉴权',
+      ok: true,
+      detail: '该端点标记为「无需鉴权」，不会发送 Authorization 头（Ollama / vLLM 等本机服务）',
+    })
+  } else if (!apiKey) {
     // The engine's provider route always reads a key from the credential, so a
     // blank key would make the probe pass while every real turn fails. Fail it
     // here instead of reporting a success the runtime cannot reproduce.
@@ -156,7 +164,7 @@ export async function probeModel(spec, { timeoutMs = 30_000 } = {}) {
       id: 'credential',
       label: '凭据',
       ok: false,
-      detail: '未提供 API Key；无鉴权的本机服务可填任意占位串',
+      detail: '未提供 API Key；本机无鉴权端点请勾选「无需鉴权」，或直接在表单里填写 Key',
     })
     return {
       ok: false,
@@ -167,18 +175,19 @@ export async function probeModel(spec, { timeoutMs = 30_000 } = {}) {
       steps,
       error: {
         code: 'MISSING_CREDENTIAL',
-        message: '还没有可用的 API Key：请先在「凭据」页保存并在模型里选中，或在表单里直接填写后测试',
+        message: '还没有可用的 API Key：在「API Key」栏直接填写即可（会自动存为凭据并绑定）；如果端点本身不校验 Key（如本机 Ollama），请勾选「无需鉴权」',
       },
     }
+  } else {
+    steps.push({
+      id: 'credential',
+      label: '凭据',
+      ok: true,
+      detail: spec.credential?.name
+        ? `凭据「${spec.credential.name}」${target.key_hint}`
+        : `使用表单填写的 Key ${target.key_hint}`,
+    })
   }
-  steps.push({
-    id: 'credential',
-    label: '凭据',
-    ok: true,
-    detail: spec.credential?.name
-      ? `凭据「${spec.credential.name}」${target.key_hint}`
-      : `使用表单填写的 Key ${target.key_hint}`,
-  })
 
   const started = Date.now()
   try {

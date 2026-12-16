@@ -35,6 +35,85 @@ function optionalObject(value, field) {
   return value
 }
 
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '0.0.0.0', '::1', '[::1]'])
+
+/**
+ * Base URL is the field browsers love to autofill with the account name, so it
+ * is validated strictly and failures name the field and the offending value.
+ */
+function validateBaseUrl(raw) {
+  const value = String(raw ?? '').trim().replace(/\/+$/, '')
+  if (!value) {
+    throw new PlatformError('VALIDATION_ERROR', 'Base URL 是必填项，例如 https://api.deepseek.com/v1（本机 Ollama 用 http://localhost:11434/v1）', 400, { field: 'base_url' })
+  }
+  if (/\s/.test(value)) {
+    throw new PlatformError('VALIDATION_ERROR', `Base URL 里不能有空格或换行：当前值「${value}」`, 400, { field: 'base_url' })
+  }
+  let parsed
+  try {
+    parsed = new URL(value)
+  } catch {
+    throw new PlatformError(
+      'VALIDATION_ERROR',
+      `Base URL 不是一个合法地址：当前值「${value}」。它必须以 http:// 或 https:// 开头，例如 https://api.deepseek.com/v1；本机 Ollama 用 http://localhost:11434/v1`,
+      400,
+      { field: 'base_url' },
+    )
+  }
+  if (!['http:', 'https:'].includes(parsed.protocol)) {
+    throw new PlatformError('VALIDATION_ERROR', `Base URL 只支持 http / https：当前值「${value}」`, 400, { field: 'base_url' })
+  }
+  const host = parsed.hostname.toLowerCase()
+  const looksLikeHost = LOCAL_HOSTS.has(host) || host.includes('.') || host.endsWith('.local')
+  if (!looksLikeHost) {
+    throw new PlatformError(
+      'VALIDATION_ERROR',
+      `Base URL 的主机名「${host}」不是一个域名或 IP，看起来是把账号名之类的内容填进来了：当前值「${value}」。正确示例 https://api.deepseek.com/v1`,
+      400,
+      { field: 'base_url' },
+    )
+  }
+  return value
+}
+
+function validateModelName(raw) {
+  const value = String(raw ?? '').trim()
+  if (!value) {
+    throw new PlatformError('VALIDATION_ERROR', '模型 ID 是必填项，例如 deepseek-chat', 400, { field: 'model' })
+  }
+  if (/\s/.test(value)) {
+    throw new PlatformError('VALIDATION_ERROR', `模型 ID 里不能有空格：当前值「${value}」`, 400, { field: 'model' })
+  }
+  if (/^https?:\/\//i.test(value)) {
+    throw new PlatformError('VALIDATION_ERROR', `模型 ID 看起来是一个 URL（当前值「${value}」），请填模型名，例如 deepseek-chat`, 400, { field: 'model' })
+  }
+  if (value.length > 200) {
+    throw new PlatformError('VALIDATION_ERROR', '模型 ID 太长了（超过 200 字符）', 400, { field: 'model' })
+  }
+  return value
+}
+
+function validateApi(raw) {
+  const api = typeof raw === 'string' && raw.trim() ? raw.trim() : 'openai-completions'
+  if (!PROVIDER_APIS.has(api)) {
+    throw new PlatformError('VALIDATION_ERROR', `协议必须是 ${[...PROVIDER_APIS].join(' / ')} 之一：当前值「${raw}」`, 400, { field: 'api' })
+  }
+  return api
+}
+
+const AUTH_MODES = new Set(['key', 'none'])
+
+/** `auth_mode: 'none'` covers local gateways (Ollama, vLLM) that ignore Authorization. */
+function validateAuthMode(body) {
+  const raw = body?.auth_mode ?? body?.authMode ?? (body?.requires_key === false ? 'none' : undefined)
+  if (raw === undefined || raw === null || raw === '') return 'key'
+  const value = String(raw).trim().toLowerCase()
+  if (AUTH_MODES.has(value)) return value
+  if (['no-auth', 'noauth', 'disabled'].includes(value)) return 'none'
+  if (['api_key', 'apikey', 'bearer', 'required'].includes(value)) return 'key'
+  throw new PlatformError('VALIDATION_ERROR', `鉴权方式只能是 key 或 none：当前值「${raw}」`, 400, { field: 'auth_mode' })
+}
+
 function extractSecretString(value) {
   if (typeof value === 'string') return value
   if (isObject(value)) {
@@ -141,31 +220,72 @@ export class ModelManager {
     this.config = config ?? {}
   }
 
+  /**
+   * A key typed straight into the model form must survive the save. It becomes a
+   * tenant credential (encrypted, never echoed) that the model then binds to.
+   */
+  saveInlineCredential(ctx, { apiKey, displayName, modelName, existingCredentialId }) {
+    const secret = String(apiKey ?? '').trim()
+    if (!secret) return null
+    const label = String(displayName || modelName || '模型').trim()
+    const hint = `…${secret.slice(-4)}`
+    const existingId = existingCredentialId && this.store.getCredential(ctx.tenant_id, existingCredentialId)
+      ? existingCredentialId
+      : null
+    if (existingId) {
+      const current = this.store.getCredential(ctx.tenant_id, existingId)
+      const rotated = this.credentials.update(ctx, existingId, {
+        value: secret,
+        metadata: { ...(current.metadata || {}), source: 'model form', hint },
+      })
+      return { id: rotated.id, name: rotated.name, created: false, rotated_key: true }
+    }
+    const name = `${label} 的 Key`
+    const sameName = this.store.listCredentials(ctx.tenant_id).find((item) => item.name === name)
+    if (sameName) {
+      const rotated = this.credentials.update(ctx, sameName.id, {
+        value: secret,
+        metadata: { ...(sameName.metadata || {}), source: 'model form', hint },
+      })
+      return { id: rotated.id, name: rotated.name, created: false, rotated_key: true }
+    }
+    const created = this.credentials.create(ctx, {
+      name,
+      kind: 'api_key',
+      value: secret,
+      metadata: { source: 'model form', hint },
+    })
+    return { id: created.id, name: created.name, created: true, rotated_key: true }
+  }
+
+  authModeOf(row) {
+    return (row?.parameters || {}).auth_mode === 'none' ? 'none' : 'key'
+  }
+
   create(ctx, body) {
     const name = requireString(body.name ?? body.model, 'name')
-    const modelName = requireString(body.model, 'model')
-    const baseUrl = requireString(body.base_url, 'base_url').replace(/\/+$/, '')
-    try {
-      const parsed = new URL(baseUrl)
-      if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('protocol')
-    } catch {
-      throw new PlatformError('VALIDATION_ERROR', 'base_url must be a valid http(s) URL', 400, { field: 'base_url' })
-    }
+    const modelName = validateModelName(body.model)
+    const baseUrl = validateBaseUrl(body.base_url)
     const vendor = typeof body.vendor === 'string' && body.vendor.trim()
       ? body.vendor.trim()
       : 'custom'
     // The engine route name is fixed by runtime.patch.yml; the vendor/API pair
     // selects the wire protocol inside that route.
     const provider = this.config.provider || 'relay'
-    const api = typeof body.api === 'string' && body.api.trim() ? body.api.trim() : 'openai-completions'
-    if (!PROVIDER_APIS.has(api)) {
-      throw new PlatformError('VALIDATION_ERROR', `api must be one of ${[...PROVIDER_APIS].join(', ')}`, 400, { field: 'api' })
-    }
-    const credentialId = body.credential_id ? requireString(body.credential_id, 'credential_id') : null
+    const api = validateApi(body.api)
+    const authMode = validateAuthMode(body)
+    let credentialId = body.credential_id ? requireString(body.credential_id, 'credential_id') : null
     if (credentialId) {
       const cred = this.store.getCredential(ctx.tenant_id, credentialId)
       if (!cred) throw new PlatformError('VALIDATION_ERROR', 'credential_id does not exist in this tenant', 400, { field: 'credential_id' })
     }
+    const savedCredential = this.saveInlineCredential(ctx, {
+      apiKey: body.api_key,
+      displayName: name,
+      modelName,
+      existingCredentialId: credentialId,
+    })
+    if (savedCredential) credentialId = savedCredential.id
     const positiveInt = (value, field) => {
       if (value === undefined || value === null) return null
       const num = Number(value)
@@ -188,7 +308,7 @@ export class ModelManager {
       credential_id: credentialId,
       context_window: positiveInt(body.context_window, 'context_window'),
       max_output: positiveInt(body.max_output, 'max_output'),
-      parameters: { ...parameters, vendor },
+      parameters: { ...parameters, vendor, auth_mode: authMode },
       capabilities: optionalObject(body.capabilities, 'capabilities'),
       created_at: now,
       updated_at: now,
@@ -198,7 +318,7 @@ export class ModelManager {
         { resource_type: 'credential', resource_id: credentialId },
       ], now)
     }
-    return created
+    return { ...created, saved_credential: savedCredential }
   }
 
   /**
@@ -227,27 +347,17 @@ export class ModelManager {
   }
 
   /**
-   * Probe the values currently typed into the console form without saving
-   * anything. `api_key` is used for this single request only and is never
-   * persisted, logged or echoed back.
+   * Probe exactly what the console form currently holds. Nothing is mocked and
+   * no seeded model is reused. When the user typed an API key, it is encrypted
+   * into a tenant credential (unless save_credential is false) so the value they
+   * just proved works is also the value the model will run with.
    */
   async probeDraft(ctx, body) {
-    const baseUrl = String(body.base_url ?? '').trim().replace(/\/+$/, '')
-    const modelName = String(body.model ?? '').trim()
-    const api = typeof body.api === 'string' && body.api.trim() ? body.api.trim() : 'openai-completions'
-    if (!PROVIDER_APIS.has(api)) {
-      throw new PlatformError('VALIDATION_ERROR', `api must be one of ${[...PROVIDER_APIS].join(', ')}`, 400, { field: 'api' })
-    }
-    if (!baseUrl || !modelName) {
-      throw new PlatformError('VALIDATION_ERROR', 'base_url 与 model 必填', 400, { field: !baseUrl ? 'base_url' : 'model' })
-    }
-    try {
-      const parsed = new URL(baseUrl)
-      if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('protocol')
-    } catch {
-      throw new PlatformError('VALIDATION_ERROR', 'base_url 必须是合法的 http(s) 地址', 400, { field: 'base_url' })
-    }
-    let apiKey = typeof body.api_key === 'string' ? body.api_key : ''
+    const baseUrl = validateBaseUrl(body.base_url)
+    const modelName = validateModelName(body.model)
+    const api = validateApi(body.api)
+    const authMode = validateAuthMode(body)
+    let apiKey = typeof body.api_key === 'string' ? body.api_key.trim() : ''
     let credential = null
     if (body.credential_id) {
       const credentialId = requireString(body.credential_id, 'credential_id')
@@ -257,26 +367,50 @@ export class ModelManager {
       apiKey = apiKey || resolved
       credential = { id: row.id, name: row.name, source: (row.metadata || {}).source || 'tenant credential' }
     }
-    const result = await probeModel({ base_url: baseUrl, api, model: modelName, api_key: apiKey, credential })
-    return { ...result, persisted: false }
+    const shouldSave = body.save_credential !== false
+    const plannedName = credential?.name || `${String(body.name || modelName).trim()} 的 Key`
+    const result = await probeModel({
+      base_url: baseUrl,
+      api,
+      model: modelName,
+      api_key: authMode === 'none' ? '' : apiKey,
+      auth_mode: authMode,
+      credential: !credential && apiKey && shouldSave
+        ? { id: null, name: plannedName, source: 'model form（测试通过后保存）' }
+        : credential,
+    })
+    // Only persist a key that actually worked: a failed probe must not leave a
+    // junk credential behind.
+    let saved = null
+    if (result.ok && shouldSave) {
+      saved = this.saveInlineCredential(ctx, {
+        apiKey,
+        displayName: body.name,
+        modelName,
+        existingCredentialId: body.credential_id || null,
+      })
+      if (saved) {
+        result.steps.push({
+          id: 'persist',
+          label: '保存凭据',
+          ok: true,
+          detail: `${saved.created ? '已保存为凭据' : '已更新凭据'}「${saved.name}」，保存模型后会自动绑定`,
+        })
+      }
+    }
+    return { ...result, persisted: false, saved_credential: saved }
   }
 
   /** Edit the record in place: profiles reference it by id, so this is live. */
   update(ctx, id, body) {
     const existing = this.get(ctx, id)
     const name = body.name === undefined ? existing.name : requireString(body.name, 'name')
-    const modelName = body.model === undefined ? existing.model : requireString(body.model, 'model')
-    const baseUrl = (body.base_url === undefined ? existing.base_url : requireString(body.base_url, 'base_url')).replace(/\/+$/, '')
-    try {
-      const parsed = new URL(baseUrl)
-      if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('protocol')
-    } catch {
-      throw new PlatformError('VALIDATION_ERROR', 'base_url must be a valid http(s) URL', 400, { field: 'base_url' })
-    }
-    const api = body.api === undefined ? existing.api : String(body.api || '').trim()
-    if (!PROVIDER_APIS.has(api)) {
-      throw new PlatformError('VALIDATION_ERROR', `api must be one of ${[...PROVIDER_APIS].join(', ')}`, 400, { field: 'api' })
-    }
+    const modelName = body.model === undefined ? existing.model : validateModelName(body.model)
+    const baseUrl = body.base_url === undefined ? existing.base_url : validateBaseUrl(body.base_url)
+    const api = body.api === undefined ? existing.api : validateApi(body.api)
+    const authMode = body.auth_mode === undefined && body.requires_key === undefined
+      ? this.authModeOf(existing)
+      : validateAuthMode(body)
     let credentialId = existing.credential_id
     if (body.credential_id !== undefined) {
       credentialId = body.credential_id ? requireString(body.credential_id, 'credential_id') : null
@@ -284,9 +418,17 @@ export class ModelManager {
         throw new PlatformError('VALIDATION_ERROR', 'credential_id does not exist in this tenant', 400, { field: 'credential_id' })
       }
     }
-    const parameters = body.parameters === undefined
+    const savedCredential = this.saveInlineCredential(ctx, {
+      apiKey: body.api_key,
+      displayName: name,
+      modelName,
+      existingCredentialId: credentialId,
+    })
+    if (savedCredential) credentialId = savedCredential.id
+    const baseParameters = body.parameters === undefined
       ? existing.parameters
       : { ...optionalObject(body.parameters, 'parameters'), vendor: (existing.parameters || {}).vendor ?? 'custom' }
+    const parameters = { ...baseParameters, auth_mode: authMode }
     if (body.vendor !== undefined && body.vendor) parameters.vendor = String(body.vendor)
     const now = nowIso()
     const updated = this.store.updateModelRow(ctx.tenant_id, id, {
@@ -310,6 +452,7 @@ export class ModelManager {
     const references = describeReferences(this.store, ctx.tenant_id, 'model', id)
     return {
       ...updated,
+      saved_credential: savedCredential,
       affected_profiles: references,
       note: 'Agent Profile 通过 id 引用该模型，新会话会直接使用更新后的配置；已启动的旧 Worker 会在下次建会话时按新配置重建。',
     }
@@ -363,6 +506,7 @@ export class ModelManager {
       model: modelRow.model,
       base_url: modelRow.base_url,
       api_key: apiKey,
+      auth_mode: this.authModeOf(modelRow),
       credential_id: modelRow.credential_id,
       context_window: modelRow.context_window ?? params.context_window ?? null,
       max_output: modelRow.max_output ?? params.max_output ?? null,
@@ -681,6 +825,43 @@ export class McpManager {
     this.credentials = credentials
   }
 
+  /**
+   * The console no longer exposes a credential page, so a secret typed into an
+   * MCP form is encrypted into a tenant credential right here.
+   */
+  saveAuthCredential(ctx, { secret, headerName, envVar, existingCredentialId, serverName }) {
+    const value = String(secret ?? '').trim()
+    if (!value) return null
+    const hint = `…${value.slice(-4)}`
+    const extra = {
+      source: 'mcp form',
+      hint,
+      ...(headerName ? { header_name: headerName } : {}),
+      ...(envVar ? { env_var: envVar } : {}),
+    }
+    if (existingCredentialId) {
+      const current = this.store.getCredential(ctx.tenant_id, existingCredentialId)
+      if (current) {
+        const rotated = this.credentials.update(ctx, existingCredentialId, {
+          value,
+          metadata: { ...(current.metadata || {}), ...extra },
+        })
+        return { id: rotated.id, name: rotated.name, created: false }
+      }
+    }
+    const name = `${String(serverName || 'MCP').trim()} 的 Key`
+    const sameName = this.store.listCredentials(ctx.tenant_id).find((item) => item.name === name)
+    if (sameName) {
+      const rotated = this.credentials.update(ctx, sameName.id, {
+        value,
+        metadata: { ...(sameName.metadata || {}), ...extra },
+      })
+      return { id: rotated.id, name: rotated.name, created: false }
+    }
+    const created = this.credentials.create(ctx, { name, kind: 'api_key', value, metadata: extra })
+    return { id: created.id, name: created.name, created: true }
+  }
+
   create(ctx, body) {
     const name = requireString(body.name, 'name')
     const rawTransport = String(body.transport ?? '').trim()
@@ -733,7 +914,14 @@ export class McpManager {
     }
     const auth = { type: authType }
     if (authType !== 'none') {
-      auth.credential_id = requireString(rawAuth.credential_id, 'auth.credential_id')
+      const saved = this.saveAuthCredential(ctx, {
+        secret: rawAuth.secret ?? body.api_key,
+        headerName: rawAuth.header_name,
+        envVar: rawAuth.env_var,
+        existingCredentialId: rawAuth.credential_id,
+        serverName: name,
+      })
+      auth.credential_id = saved ? saved.id : requireString(rawAuth.credential_id, 'auth.credential_id')
       if (!this.store.getCredential(ctx.tenant_id, auth.credential_id)) {
         throw new PlatformError('VALIDATION_ERROR', 'auth.credential_id does not exist in this tenant', 400, { field: 'auth.credential_id' })
       }
@@ -880,7 +1068,14 @@ export class McpManager {
       }
       auth = { type: authType }
       if (authType !== 'none') {
-        auth.credential_id = requireString(rawAuth.credential_id, 'auth.credential_id')
+        const saved = this.saveAuthCredential(ctx, {
+          secret: rawAuth.secret ?? body.api_key,
+          headerName: rawAuth.header_name,
+          envVar: rawAuth.env_var,
+          existingCredentialId: rawAuth.credential_id || (existing.auth || {}).credential_id,
+          serverName: name,
+        })
+        auth.credential_id = saved ? saved.id : requireString(rawAuth.credential_id, 'auth.credential_id')
         if (!this.store.getCredential(ctx.tenant_id, auth.credential_id)) {
           throw new PlatformError('VALIDATION_ERROR', 'auth.credential_id does not exist in this tenant', 400, { field: 'auth.credential_id' })
         }

@@ -79,6 +79,15 @@
   .field { display: block; margin-bottom: 12px; }
   .field > span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
   .field .help { font-size: 11.5px; color: var(--muted); margin-top: 5px; line-height: 1.5; }
+  .field input.invalid, .field select.invalid {
+    border-color: var(--err); box-shadow: 0 0 0 3px rgba(215,0,21,.12);
+  }
+  .check {
+    display: flex; align-items: center; gap: 8px; margin: 0 0 12px;
+    font-size: 12.5px; color: var(--muted); line-height: 1.4;
+  }
+  .check input { width: 14px; height: 14px; min-width: 14px; margin: 0; padding: 0; }
+  input:disabled, select:disabled { background: var(--surface-soft); color: var(--muted); }
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     padding: 8px 17px; border-radius: 999px; border: 1px solid var(--line-strong);
@@ -203,6 +212,7 @@ function fail(error) {
     parts.push('涉及：' + error.details.references.map((item) => `${item.label || item.kind}「${item.name}」`).join('、'));
   }
   if (error?.details?.hint) parts.push(error.details.hint);
+  if (error?.details?.field) highlightField(error.details.field);
   toast(parts.join('\n'), 'err');
 }
 
@@ -293,7 +303,7 @@ function renderLogin(prefill) {
   document.getElementById('root').innerHTML =
     '<div class="login-wrap"><div class="login-card">' +
       '<h1>Runtime Console</h1>' +
-      '<p class="sub">用你的账号登录。每个用户名下的模型、Skill、MCP、凭据与会话互相隔离。</p>' +
+      '<p class="sub">用你的账号登录。每个用户名下的模型、Skill、MCP 和会话互相隔离。</p>' +
       '<label class="field"><span>用户名</span><input id="loginUser" value="' + esc(prefill?.username || '') + '" autocomplete="username" /></label>' +
       '<label class="field"><span>密码</span><input id="loginPass" type="password" autocomplete="current-password" ' +
         'onkeydown="if(event.key===\'Enter\')App.login()" /></label>' +
@@ -372,7 +382,6 @@ const NAV = [
   ['models', '◎', '模型'],
   ['skills', '✦', 'Skill'],
   ['mcp', '⇄', 'MCP Server'],
-  ['credentials', '⚿', '凭据'],
   ['users', '☺', '用户'],
 ];
 
@@ -416,7 +425,7 @@ async function loadAll() {
 function renderPage() {
   const views = {
     chat: renderChat, models: renderModels, skills: renderSkills,
-    mcp: renderMcp, credentials: renderCredentials, users: renderUsers,
+    mcp: renderMcp, users: renderUsers,
   };
   const view = views[App.page];
   const main = document.getElementById('main');
@@ -673,25 +682,57 @@ App.cancel = async function () {
 
 // ---- models ---------------------------------------------------------------
 const PRESETS = {
-  deepseek: { vendor: 'deepseek', api: 'openai-completions', base: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
-  openai: { vendor: 'openai', api: 'openai-completions', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
-  anthropic: { vendor: 'anthropic', api: 'anthropic-messages', base: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4-5' },
-  responses: { vendor: 'openai', api: 'openai-responses', base: 'https://api.openai.com/v1', model: 'gpt-4.1-mini' },
-  custom: { vendor: 'custom', api: 'openai-completions', base: '', model: '' },
+  deepseek: { vendor: 'deepseek', api: 'openai-completions', base: 'https://api.deepseek.com/v1', model: 'deepseek-chat', auth: 'key' },
+  openai: { vendor: 'openai', api: 'openai-completions', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini', auth: 'key' },
+  anthropic: { vendor: 'anthropic', api: 'anthropic-messages', base: 'https://api.anthropic.com/v1', model: 'claude-sonnet-4-5', auth: 'key' },
+  responses: { vendor: 'openai', api: 'openai-responses', base: 'https://api.openai.com/v1', model: 'gpt-4.1-mini', auth: 'key' },
+  ollama: { vendor: 'ollama', api: 'openai-completions', base: 'http://localhost:11434/v1', model: 'llama3.1', auth: 'none' },
+  custom: { vendor: 'custom', api: 'openai-completions', base: '', model: '', auth: 'key' },
 };
+
+const MODEL_FORM_DEFAULTS = {
+  name: '', model: '', base_url: '', api: 'openai-completions',
+  credential_id: '', auth_mode: 'key', context_window: '128000', max_output: '8192',
+};
+
+function modelFormState() {
+  if (!App.modelForm) App.modelForm = { ...MODEL_FORM_DEFAULTS };
+  return App.modelForm;
+}
+
+const MODEL_FIELD_INPUTS = {
+  name: 'mdName', model: 'mdModel', base_url: 'mdBase', api: 'mdApi',
+  credential_id: 'mdCredential', api_key: 'mdKey', auth_mode: 'mdNoAuth',
+};
+
+function highlightField(field) {
+  document.querySelectorAll('#main input.invalid, #main select.invalid').forEach((el) => el.classList.remove('invalid'));
+  const el = MODEL_FIELD_INPUTS[field] ? document.getElementById(MODEL_FIELD_INPUTS[field]) : null;
+  if (!el) return;
+  el.classList.add('invalid');
+  if (el.focus) el.focus();
+  if (el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
 
 function renderModels() {
   const { models, credentials } = App.data;
-  const credentialOptions = credentials.map((credential) => option(credential.id, credential.name)).join('');
+  const form = modelFormState();
   const list = models.length
     ? models.map((model) => {
         const credential = credentials.find((item) => item.id === model.credential_id);
         const probe = App.testing[model.id];
+        const localEndpoint = /(localhost|127\.0\.0\.1|\[::1\]|192\.168\.|10\.\d)/i.test(model.base_url || '');
         return '<div class="list-item" style="flex-wrap:wrap">' +
           '<div class="grow">' +
             '<div class="title">' + esc(model.name) + ' <span class="tag accent">' + esc(model.model) + '</span></div>' +
             '<div class="muted small mono" style="margin-top:4px">' + esc(model.base_url) + ' · ' + esc(model.api) + '</div>' +
-            '<div class="muted small" style="margin-top:4px">凭据：' + (credential ? esc(credential.name) + (credential.metadata?.source ? ' · ' + esc(credential.metadata.source) : '') : '<span class="tag warn">未绑定 Key</span>') + '</div>' +
+            '<div class="muted small" style="margin-top:4px">' + (model.auth_mode === 'none'
+              ? '<span class="tag">无需 Key</span>'
+              : credential
+                ? 'API Key：已保存 ' + esc(credential.metadata?.hint || '') 
+                : '<span class="tag warn">未保存 Key</span>') +
+              (model.auth_mode !== 'none' && !credential ? '<button class="btn ghost" style="margin-left:6px;padding:2px 8px" onclick="App.enableNoAuth(\'' + esc(model.id) + '\')">' +
+                (localEndpoint ? '本机端点，设为无需 Key' : '端点不校验 Key，设为无需 Key') + '</button>' : '') + '</div>' +
           '</div>' +
           '<button class="btn" onclick="App.testSavedModel(\'' + esc(model.id) + '\', this)">测试连接</button>' +
           '<button class="btn" onclick="App.editModel(\'' + esc(model.id) + '\')">编辑</button>' +
@@ -701,35 +742,33 @@ function renderModels() {
       }).join('')
     : '<div class="empty">还没有模型</div>';
 
-  return '<h1>模型</h1><p class="sub">填你的 API Key、Base URL 和模型名即可。测试连接只用当前填写的值真实请求一次上游，不会回退到任何 mock。</p>' +
+  const noAuth = form.auth_mode === 'none';
+  return '<h1>模型</h1><p class="sub">选一个预设，填模型名和 API Key 就能用；Key 会自动加密保存并绑定到这个模型。测试连接只用当前填写的值真实请求一次上游。</p>' +
     '<div class="split">' +
       '<div class="card"><h2>' + (App.editingModelId ? '编辑模型' : '接入新模型') + '</h2>' +
-        '<label class="field"><span>预设</span><select id="mdPreset" onchange="App.applyPreset(this.value)">' +
-          option('deepseek', 'DeepSeek 官方', !App.editingModelId) + option('openai', 'OpenAI 兼容') +
-          option('anthropic', 'Anthropic Messages') + option('responses', 'OpenAI Responses') +
-          option('custom', '自定义 / 中转站') +
-        '</select></label>' +
-        '<label class="field"><span>显示名称</span><input id="mdName" value="' + esc(App.modelDraft?.name ?? '') + '" placeholder="deepseek-chat" /></label>' +
-        '<label class="field"><span>模型 ID</span><input id="mdModel" value="' + esc(App.modelDraft?.model ?? '') + '" placeholder="deepseek-chat" /></label>' +
-        '<label class="field"><span>Base URL</span><input id="mdBase" value="' + esc(App.modelDraft?.base_url ?? '') + '" placeholder="https://api.deepseek.com/v1" /></label>' +
-        '<label class="field"><span>协议</span><select id="mdApi">' +
-          option('openai-completions', 'openai-completions', true) +
-          option('anthropic-messages', 'anthropic-messages') +
-          option('openai-responses', 'openai-responses') +
-          option('mistral-conversations', 'mistral-conversations') +
-        '</select></label>' +
-        '<label class="field"><span>已有凭据</span><select id="mdCredential"><option value="">（不绑定）</option>' + credentialOptions + '</select></label>' +
-        '<label class="field"><span>或直接填 API Key（仅用于本次测试，不落库）</span><input id="mdKey" type="password" placeholder="sk-..." autocomplete="off" />' +
-          '<div class="help">填在这里的 Key 只随「测试连接」发一次上游；要长期使用请先去「凭据」页保存，再在上面选择。</div></label>' +
-        '<div class="grid2">' +
-          '<label class="field"><span>上下文窗口</span><input id="mdCtx" value="128000" /></label>' +
-          '<label class="field"><span>最大输出</span><input id="mdMax" value="8192" /></label>' +
+        '<form autocomplete="off" onsubmit="return false">' +
+        '<div style="position:absolute;left:-9999px;height:0;width:0;overflow:hidden" aria-hidden="true">' +
+          '<input type="text" name="rtx_decoy_user" autocomplete="username" tabindex="-1" />' +
+          '<input type="password" name="rtx_decoy_pass" autocomplete="new-password" tabindex="-1" />' +
         '</div>' +
+        '<label class="field"><span>预设</span><select id="mdPreset" autocomplete="off" onchange="App.applyPreset(this.value)">' +
+          option('', '选择预设（自动填好 Base URL / 模型名）', true) + option('deepseek', 'DeepSeek 官方') +
+          option('openai', 'OpenAI 兼容') + option('anthropic', 'Anthropic Messages') +
+          option('responses', 'OpenAI Responses') + option('ollama', '本机 Ollama') +
+          option('custom', '自定义 / 中转站') +
+        '</select><div class="help">切换预设会覆盖 Base URL、模型名与协议，之后可以再手动改。</div></label>' +
+        '<label class="field"><span>模型名</span><input id="mdModel" name="rtx_model_id" autocomplete="off" autocapitalize="none" spellcheck="false" value="' + esc(form.model) + '" placeholder="deepseek-chat" /></label>' +
+        '<label class="field"><span>Base URL</span><input id="mdBase" name="rtx_endpoint_url" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" value="' + esc(form.base_url) + '" placeholder="https://api.deepseek.com/v1" /></label>' +
+        '<label class="field"><span>API Key</span><input id="mdKey" name="rtx_provider_secret" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" placeholder="sk-..."' + (noAuth ? ' disabled' : '') + ' />' +
+          '<div class="help">加密保存在本机，不会回显；留空表示沿用已保存的 Key。协议：<span id="mdApiHint">' + esc(form.api) + '</span>（由预设决定）</div></label>' +
+        '<label class="check"><input type="checkbox" id="mdNoAuth"' + (noAuth ? ' checked' : '') + ' onchange="App.toggleAuthFields()" /> 这个端点不需要 Key（本机 Ollama / vLLM 等）</label>' +
+        '<input type="hidden" id="mdApi" value="' + esc(form.api) + '" />' +
         '<div class="row">' +
-          '<button class="btn" style="flex:1" onclick="App.testDraftModel(this)">测试连接（当前表单）</button>' +
-          '<button class="btn primary" style="flex:1" onclick="App.saveModel()">' + (App.editingModelId ? '保存修改' : '保存模型') + '</button>' +
+          '<button class="btn" style="flex:1" onclick="App.testDraftModel(this)">测试连接</button>' +
+          '<button class="btn primary" style="flex:1" onclick="App.saveModel()">' + (App.editingModelId ? '保存修改' : '保存并使用') + '</button>' +
         '</div>' +
         (App.editingModelId ? '<button class="btn ghost" style="width:100%;margin-top:8px" onclick="App.cancelEditModel()">取消编辑</button>' : '') +
+        '</form>' +
         (App.testing.draft ? renderProbe(App.testing.draft) : '') +
       '</div>' +
       '<div class="card"><h2>已接入模型</h2>' + list + '</div>' +
@@ -750,6 +789,8 @@ function renderProbe(result) {
   return '<div class="probe" style="width:100%">' +
     '<div class="probe-head"><span class="tag ' + (ok ? 'ok' : 'err') + '">' + (ok ? '连接成功' : '连接失败') + '</span>' +
       '<span class="muted">' + esc(target.endpoint || '') + '</span>' +
+      (target.model ? '<span class="tag accent">' + esc(target.model) + '</span>' : '') +
+      (target.auth_mode === 'none' ? '<span class="tag">无鉴权</span>' : '') +
       (target.local ? '<span class="tag warn">本机/内网地址</span>' : '') +
       (result.latency_ms != null ? '<span class="muted">' + esc(result.latency_ms) + 'ms</span>' : '') +
     '</div>' +
@@ -762,41 +803,81 @@ function renderProbe(result) {
 App.applyPreset = function (key) {
   const preset = PRESETS[key];
   if (!preset) return;
+  // Switching a preset overwrites the fields it owns instead of leaving a stale
+  // mix (e.g. DeepSeek preset + an old Ollama base URL) behind.
   document.getElementById('mdBase').value = preset.base;
   document.getElementById('mdApi').value = preset.api;
   document.getElementById('mdModel').value = preset.model;
-  document.getElementById('mdName').value = preset.model || key;
+  const hint = document.getElementById('mdApiHint');
+  if (hint) hint.textContent = preset.api;
+  const noAuth = document.getElementById('mdNoAuth');
+  noAuth.checked = preset.auth === 'none';
+  App.toggleAuthFields();
+  toast(preset.base
+    ? '已按预设覆盖：Base URL ' + preset.base + ' · 模型 ' + preset.model + (preset.auth === 'none' ? ' · 无需 Key' : '')
+    : '已切换为自定义，请填 Base URL 与模型名');
+  highlightField(null);
 };
 
-function modelDraftFromForm() {
-  return {
-    name: document.getElementById('mdName').value.trim(),
-    model: document.getElementById('mdModel').value.trim(),
-    base_url: document.getElementById('mdBase').value.trim(),
-    api: document.getElementById('mdApi').value,
-    credential_id: document.getElementById('mdCredential').value || null,
-    api_key: document.getElementById('mdKey').value,
-    context_window: Number(document.getElementById('mdCtx').value) || null,
-    max_output: Number(document.getElementById('mdMax').value) || null,
-  };
+App.toggleAuthFields = function () {
+  const noAuth = document.getElementById('mdNoAuth')?.checked;
+  const key = document.getElementById('mdKey');
+  if (key) { key.disabled = Boolean(noAuth); if (noAuth) key.value = ''; }
+};
+
+/** Read the form once so re-renders (after a probe) never wipe what was typed. */
+function captureModelForm() {
+  const form = modelFormState();
+  const read = (id) => document.getElementById(id)?.value ?? '';
+  form.model = read('mdModel').trim();
+  form.base_url = read('mdBase').trim();
+  form.api = read('mdApi') || 'openai-completions';
+  form.auth_mode = document.getElementById('mdNoAuth')?.checked ? 'none' : 'key';
+  return form;
+}
+
+function validateModelForm(form) {
+  if (!form.model) return { field: 'model', message: '模型名必填，例如 deepseek-chat' };
+  if (/\s/.test(form.model)) return { field: 'model', message: '模型名里不能有空格：当前值「' + form.model + '」' };
+  if (/^https?:\/\//i.test(form.model)) return { field: 'model', message: '模型名这里填模型，不是 URL：当前值「' + form.model + '」' };
+  if (!form.base_url) return { field: 'base_url', message: 'Base URL 必填，例如 https://api.deepseek.com/v1；本机 Ollama 用 http://localhost:11434/v1' };
+  let parsed = null;
+  try { parsed = new URL(form.base_url); } catch {}
+  const host = parsed ? parsed.hostname.toLowerCase() : '';
+  const hostOk = Boolean(host) && (host === 'localhost' || host === '[::1]' || host.includes('.'));
+  if (!parsed || !/^https?:$/.test(parsed.protocol) || !hostOk) {
+    return {
+      field: 'base_url',
+      message: 'Base URL 不是合法地址：当前值「' + form.base_url + '」。必须以 http:// 或 https:// 开头，主机名要是域名或 IP（例如 https://api.deepseek.com/v1）',
+    };
+  }
+  return null;
 }
 
 App.testDraftModel = async function (button) {
-  const draft = modelDraftFromForm();
-  if (!draft.model || !draft.base_url) { toast('模型 ID 与 Base URL 必填', 'err'); return; }
+  const form = captureModelForm();
+  const invalid = validateModelForm(form);
+  if (invalid) { toast(invalid.message, 'err'); highlightField(invalid.field); return; }
+  const rawKey = document.getElementById('mdKey').value.trim();
   button.disabled = true;
   button.textContent = '测试中…';
   try {
     const result = await api('POST', '/v1/models/test', {
-      base_url: draft.base_url, api: draft.api, model: draft.model,
-      credential_id: draft.credential_id, api_key: draft.api_key || undefined,
+      base_url: form.base_url, api: form.api, model: form.model,
+      api_key: rawKey || undefined,
+      auth_mode: form.auth_mode,
     });
     App.testing.draft = result;
+    if (result.saved_credential) {
+      await loadAll();
+    }
     renderPage();
-    toast(result.ok ? '连接成功（' + result.latency_ms + 'ms）' : '连接失败：' + result.error.message, result.ok ? 'ok' : 'err');
+    toast(result.ok
+      ? '连接成功（' + result.latency_ms + 'ms）' + (result.saved_credential ? '，API Key 已加密保存' : '')
+      : '连接失败：' + result.error.message, result.ok ? 'ok' : 'err');
   } catch (error) { fail(error); } finally {
     button.disabled = false;
-    button.textContent = '测试连接（当前表单）';
+    button.textContent = '测试连接';
   }
 };
 
@@ -815,22 +896,42 @@ App.testSavedModel = async function (modelId, button) {
 };
 
 App.saveModel = async function () {
-  const draft = modelDraftFromForm();
-  if (!draft.name || !draft.model || !draft.base_url) { toast('名称、模型 ID、Base URL 必填', 'err'); return; }
+  const form = captureModelForm();
+  const invalid = validateModelForm(form);
+  if (invalid) { toast(invalid.message, 'err'); highlightField(invalid.field); return; }
+  const rawKey = document.getElementById('mdKey').value.trim();
+  const editing = App.editingModelId;
+  if (!editing && form.auth_mode === 'key') {
+    if (!rawKey) {
+      toast('请填写 API Key（会自动加密保存）；如果这个端点不需要 Key，请勾选「这个端点不需要 Key」', 'err');
+      highlightField('api_key');
+      return;
+    }
+  }
+  if (editing && form.auth_mode === 'key' && !rawKey) {
+    const current = App.data.models.find((item) => item.id === editing);
+    if (!current?.credential_id) {
+      toast('这个模型还没有 Key：请填写 API Key，或勾选「这个端点不需要 Key」', 'err');
+      highlightField('api_key');
+      return;
+    }
+  }
   const payload = {
-    name: draft.name, model: draft.model, base_url: draft.base_url, api: draft.api,
-    credential_id: draft.credential_id, context_window: draft.context_window, max_output: draft.max_output,
+    model: form.model, base_url: form.base_url, api: form.api,
+    auth_mode: form.auth_mode,
   };
+  if (rawKey) payload.api_key = rawKey;
+  if (!editing) payload.name = form.model;
   try {
-    if (App.editingModelId) {
-      const updated = await api('PATCH', '/v1/models/' + App.editingModelId, payload);
-      toast('已保存，' + (updated.affected_profiles?.length ? '影响的配置：' + updated.affected_profiles.map((item) => item.name).join('、') : '新会话立即生效'), 'ok');
+    if (editing) {
+      const updated = await api('PATCH', '/v1/models/' + editing, payload);
+      toast('已保存' + (updated.saved_credential ? '，API Key 已更新' : '') + '，新会话立即生效', 'ok');
       App.editingModelId = null;
     } else {
       await api('POST', '/v1/models', payload);
-      toast('模型已保存，可点「测试连接」验证', 'ok');
+      toast('模型已保存' + (rawKey ? '，API Key 已加密保存' : '') + '，可以直接聊天', 'ok');
     }
-    App.modelDraft = null;
+    App.modelForm = null;
     App.testing.draft = null;
     await loadAll();
     renderPage();
@@ -841,18 +942,31 @@ App.editModel = function (modelId) {
   const model = App.data.models.find((item) => item.id === modelId);
   if (!model) return;
   App.editingModelId = modelId;
-  App.modelDraft = { name: model.name, model: model.model, base_url: model.base_url };
+  App.modelForm = {
+    model: model.model,
+    base_url: model.base_url,
+    api: model.api,
+    auth_mode: model.auth_mode === 'none' ? 'none' : 'key',
+  };
+  App.testing.draft = null;
   renderPage();
-  document.getElementById('mdApi').value = model.api;
-  document.getElementById('mdCredential').value = model.credential_id || '';
-  if (model.context_window) document.getElementById('mdCtx').value = model.context_window;
-  if (model.max_output) document.getElementById('mdMax').value = model.max_output;
 };
 
 App.cancelEditModel = function () {
   App.editingModelId = null;
-  App.modelDraft = null;
+  App.modelForm = null;
+  App.testing.draft = null;
   renderPage();
+};
+
+App.enableNoAuth = async function (modelId) {
+  try {
+    await api('PATCH', '/v1/models/' + modelId, { auth_mode: 'none' });
+    App.testing = {};
+    await loadAll();
+    renderPage();
+    toast('已设为「无需鉴权」，现在可以直接测试连接并聊天', 'ok');
+  } catch (error) { fail(error); }
 };
 
 // ---- skills ---------------------------------------------------------------
@@ -941,8 +1055,7 @@ App.registerSkillPath = async function () {
 
 // ---- mcp ------------------------------------------------------------------
 function renderMcp() {
-  const { mcp, credentials } = App.data;
-  const credentialOptions = credentials.map((credential) => option(credential.id, credential.name)).join('');
+  const { mcp } = App.data;
   const list = mcp.length
     ? mcp.map((server) => {
         const tools = server.tools || [];
@@ -965,7 +1078,7 @@ function renderMcp() {
       }).join('')
     : '<div class="empty">还没有 MCP Server</div>';
 
-  return '<h1>MCP Server</h1><p class="sub">支持 stdio 与 streamable HTTP；认证可用 OAuth2 / Bearer / API Key / 自定义 Header，凭据单独加密保存。仅当前账号可见。</p>' +
+  return '<h1>MCP Server</h1><p class="sub">支持 stdio 与 streamable HTTP；认证支持 OAuth2 / Bearer / API Key / 自定义 Header，密钥加密保存在本机。仅当前账号可见。</p>' +
     '<div class="split">' +
       '<div class="card"><h2>接入 MCP Server</h2>' +
         '<label class="field"><span>名称</span><input id="mcpName" placeholder="my-tools" /></label>' +
@@ -984,7 +1097,7 @@ function renderMcp() {
           option('none', '无认证', true) + option('api_key', 'API Key') + option('bearer', 'Bearer Token') +
           option('custom_header', '自定义 Header') + option('oauth2', 'OAuth2 Access Token') + '</select></label>' +
         '<div id="mcpAuthFields" style="display:none">' +
-          '<label class="field"><span>凭据</span><select id="mcpCredential"><option value="">（先创建凭据）</option>' + credentialOptions + '</select></label>' +
+          '<label class="field"><span>Key / Token</span><input id="mcpSecret" type="password" autocomplete="new-password" placeholder="粘贴密钥，会加密保存在本机" /></label>' +
           '<label class="field"><span>注入位置</span><input id="mcpInject" placeholder="stdio 用环境变量名，HTTP 用 Header 名" /></label>' +
         '</div>' +
         '<button class="btn primary" style="width:100%" onclick="App.createMcp()">保存并连接</button>' +
@@ -1040,10 +1153,10 @@ App.createMcp = async function () {
     }
     const authType = document.getElementById('mcpAuthType').value;
     if (authType !== 'none') {
-      const credentialId = document.getElementById('mcpCredential').value;
-      if (!credentialId) { toast('请选择凭据', 'err'); return; }
+      const secret = document.getElementById('mcpSecret').value.trim();
+      if (!secret) { toast('请填写 Key / Token', 'err'); return; }
       const inject = document.getElementById('mcpInject').value.trim();
-      body.auth = { type: authType, credential_id: credentialId };
+      body.auth = { type: authType, secret };
       if (inject) {
         if (transport === 'stdio') body.auth.env_var = inject;
         else body.auth.header_name = inject;
@@ -1080,66 +1193,34 @@ App.saveToolAuth = async function (serverId) {
   } catch (error) { fail(error); }
 };
 
-// ---- credentials ----------------------------------------------------------
-function renderCredentials() {
-  const { credentials, models, mcp } = App.data;
-  const used = {};
-  for (const model of models) if (model.credential_id) used[model.credential_id] = (used[model.credential_id] || 0) + 1;
-  for (const server of mcp) {
-    const id = server.auth && server.auth.credential_id;
-    if (id) used[id] = (used[id] || 0) + 1;
-  }
-  const list = credentials.length
-    ? credentials.map((credential) => '<div class="list-item">' +
-        '<div class="grow"><div class="title">' + esc(credential.name) + ' <span class="tag">' + esc(credential.kind) + '</span></div>' +
-        '<div class="muted small" style="margin-top:4px">创建于 ' + fmtTime(credential.created_at) +
-          (used[credential.id] ? ' · 被 ' + used[credential.id] + ' 处引用' : ' · 未引用') + '</div></div>' +
-        '<button class="btn" onclick="App.rotateCredential(\'' + esc(credential.id) + '\',\'' + esc(credential.name) + '\')">更换密钥</button>' +
-        '<button class="btn ghost danger" onclick="App.deleteResource(\'credentials\',\'' + esc(credential.id) + '\',\'' + esc(credential.name) + '\')">删除</button>' +
-      '</div>').join('')
-    : '<div class="empty">还没有凭据</div>';
+// ---- users ----------------------------------------------------------------
+const STORAGE_LABELS = {
+  users: '用户', models: '模型', skills: 'Skill', mcp_servers: 'MCP',
+  credentials: 'Key', sessions: '会话', runs: '消息',
+};
 
-  return '<h1>凭据</h1><p class="sub">密钥使用 AES-GCM 加密存储，接口只返回元信息，不回显明文、不进日志。</p>' +
-    '<div class="split">' +
-      '<div class="card"><h2>新建凭据</h2>' +
-        '<label class="field"><span>名称</span><input id="crName" placeholder="deepseek-key" /></label>' +
-        '<label class="field"><span>类型</span><input id="crKind" value="api_key" /></label>' +
-        '<label class="field"><span>密钥</span><input id="crValue" type="password" placeholder="sk-..." autocomplete="off" /></label>' +
-        '<button class="btn primary" style="width:100%" onclick="App.createCredential()">保存凭据</button>' +
-        '<div class="field help" style="margin-top:12px">保存后在「模型」或「MCP Server」里选择使用。</div>' +
-      '</div>' +
-      '<div class="card"><h2>已有凭据</h2>' + list + '</div>' +
-    '</div>';
+function storageHtml(storage) {
+  if (!storage) return '<div class="empty">加载中…</div>';
+  const counts = Object.entries(storage.counts || {})
+    .map(([key, value]) => '<span class="tag">' + esc(STORAGE_LABELS[key] || key) + ' ' + esc(value) + '</span>').join('');
+  const kb = storage.db_bytes == null ? '' : ' · ' + Math.max(1, Math.round(storage.db_bytes / 1024)) + ' KB';
+  return '<div class="muted small">数据目录：<span class="mono">' + esc(storage.data_dir) + '</span></div>' +
+    '<div class="muted small" style="margin-top:4px">数据库文件：<span class="mono">' + esc(storage.db_file) + '</span>' + kb + '</div>' +
+    '<div class="muted small" style="margin-top:6px">' + esc(storage.durability) + '</div>' +
+    '<div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap">' + counts + '</div>' +
+    '<button class="btn" style="margin-top:12px" onclick="App.exportBackup(this)">导出备份 JSON</button>' +
+    '<div class="help" style="margin-top:6px">' + esc(storage.backup?.excludes || '') + '</div>';
 }
 
-App.createCredential = async function () {
-  const name = document.getElementById('crName').value.trim();
-  const value = document.getElementById('crValue').value;
-  if (!name || !value) { toast('名称与密钥都必填', 'err'); return; }
-  try {
-    await api('POST', '/v1/credentials', { name, kind: document.getElementById('crKind').value.trim() || 'api_key', value });
-    document.getElementById('crValue').value = '';
-    toast('凭据已加密保存', 'ok');
-    await loadAll();
-    renderPage();
-  } catch (error) { fail(error); }
-};
-
-App.rotateCredential = async function (credentialId, name) {
-  const value = prompt('输入「' + name + '」的新密钥（只会加密保存，不会回显）');
-  if (!value) return;
-  try {
-    await api('PATCH', '/v1/credentials/' + credentialId, { value });
-    toast('密钥已更新，引用它的模型下次请求即生效', 'ok');
-    await loadAll();
-    renderPage();
-  } catch (error) { fail(error); }
-};
-
-// ---- users ----------------------------------------------------------------
 async function loadUsers() {
-  const result = await api('GET', '/v1/users');
+  const [result, storage] = await Promise.all([
+    api('GET', '/v1/users'),
+    api('GET', '/v1/system/storage').catch(() => null),
+  ]);
   App.users = result.items;
+  App.storage = storage;
+  const box = document.getElementById('storageBox');
+  if (box) box.innerHTML = storageHtml(storage);
   const list = document.getElementById('userList');
   if (!list) return;
   list.innerHTML = App.users.map((user) => {
@@ -1154,18 +1235,39 @@ async function loadUsers() {
   }).join('');
 }
 
+App.exportBackup = async function (button) {
+  if (button) button.disabled = true;
+  try {
+    const res = await fetch('/v1/backup/export', { headers: { authorization: 'Bearer ' + App.auth.token } });
+    if (!res.ok) throw new Error('导出失败：HTTP ' + res.status + ' ' + (await res.text()).slice(0, 200));
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'runtime-backup-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    toast('备份已导出到浏览器下载目录', 'ok');
+  } catch (error) { fail(error); } finally {
+    if (button) button.disabled = false;
+  }
+};
+
 function renderUsers() {
-  return '<h1>用户</h1><p class="sub">每个用户拥有独立的空间：模型、Skill、MCP Server、凭据和会话互相看不到。新建的用户从空配置开始。</p>' +
+  return '<h1>用户</h1><p class="sub">每个用户拥有独立的空间：模型、Skill、MCP Server、Key 和会话互相看不到。新建的用户从空配置开始。</p>' +
     '<div class="split">' +
       '<div class="card"><h2>新建用户</h2>' +
-        '<label class="field"><span>用户名</span><input id="usUsername" placeholder="alice" /></label>' +
-        '<label class="field"><span>显示名称</span><input id="usDisplay" placeholder="Alice" /></label>' +
-        '<label class="field"><span>密码</span><input id="usPassword" type="password" placeholder="至少 6 位" /></label>' +
+        '<label class="field"><span>用户名</span><input id="usUsername" autocomplete="off" placeholder="alice" /></label>' +
+        '<label class="field"><span>显示名称</span><input id="usDisplay" autocomplete="off" placeholder="Alice" /></label>' +
+        '<label class="field"><span>密码</span><input id="usPassword" type="password" autocomplete="new-password" placeholder="至少 6 位" /></label>' +
         '<button class="btn primary" style="width:100%" onclick="App.createUser()">创建用户</button>' +
         '<div class="field help" style="margin-top:12px">创建后请把用户名和密码交给对方；登录身份由服务端签发的 token 校验。</div>' +
       '</div>' +
       '<div class="card"><h2>全部用户</h2><div id="userList"><div class="empty">加载中…</div></div></div>' +
-    '</div>';
+    '</div>' +
+    '<div class="card" style="margin-top:18px"><h2>数据与备份</h2><div id="storageBox">' + storageHtml(App.storage) + '</div></div>';
 }
 
 App.createUser = async function () {

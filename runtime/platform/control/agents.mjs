@@ -136,7 +136,7 @@ export class ProfileManager {
       const model = this.store.getModel(ctx.tenant_id, config.model_ref)
       if (!model) {
         issues.push({ kind: 'model', id: config.model_ref, message: `引用的模型（${config.model_ref}）已被删除` })
-      } else if (model.credential_id && !this.store.getCredential(ctx.tenant_id, model.credential_id)) {
+      } else if (model.auth_mode !== 'none' && model.credential_id && !this.store.getCredential(ctx.tenant_id, model.credential_id)) {
         issues.push({ kind: 'credential', id: model.credential_id, message: `模型「${model.name}」绑定的凭据已被删除` })
       }
     } else if (!this.config.defaultModel) {
@@ -257,6 +257,7 @@ export class AgentManager {
         model: row.model,
         base_url: row.base_url,
         credential_id: row.credential_id,
+        auth_mode: params.auth_mode === 'none' ? 'none' : 'key',
         context_window: row.context_window ?? params.context_window ?? null,
         max_output: row.max_output ?? params.max_output ?? null,
         thinking_format: params.thinking_format ?? params.thinkingFormat ?? null,

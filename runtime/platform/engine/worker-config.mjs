@@ -75,10 +75,17 @@ export function materializeExecutionSpec({ spec, tenantId, credentials, config, 
   } else if (modelSpec.use_platform_default_key && config.defaultModel) {
     apiKey = config.defaultModel.apiKey || ''
   }
+  const noAuth = modelSpec.auth_mode === 'none'
+  if (!apiKey && noAuth) {
+    // Ollama / vLLM style endpoints ignore Authorization, but the engine's
+    // provider route insists on a credential value; hand it a placeholder that
+    // is never treated as a real secret.
+    apiKey = 'no-auth-required'
+  }
   if (!apiKey) {
     throw new PlatformError(
       'MODEL_CREDENTIAL_MISSING',
-      `模型「${modelSpec.name || modelSpec.model}」还没有绑定 API Key，请到「模型」页为它选择或新建凭据后重试`,
+      `模型「${modelSpec.name || modelSpec.model}」还没有 API Key：请到「模型」页在 API Key 栏填写（会自动存为凭据）或选择已有凭据；无鉴权的本机端点可勾选「无需鉴权」`,
       409,
       { stage: 'materialize', model_ref: modelSpec.ref ?? null },
     )
@@ -90,6 +97,7 @@ export function materializeExecutionSpec({ spec, tenantId, credentials, config, 
     model: modelSpec.model,
     base_url: modelSpec.base_url,
     api_key: apiKey,
+    auth_mode: noAuth ? 'none' : 'key',
     context_window: modelSpec.context_window ?? null,
     max_output: modelSpec.max_output ?? null,
     thinking_format: modelSpec.thinking_format ?? null,
