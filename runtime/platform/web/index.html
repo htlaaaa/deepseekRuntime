@@ -691,8 +691,8 @@ const PRESETS = {
 };
 
 const MODEL_FORM_DEFAULTS = {
-  name: '', model: '', base_url: '', api: 'openai-completions',
-  credential_id: '', auth_mode: 'key', context_window: '128000', max_output: '8192',
+  preset: '', name: '', model: '', base_url: '', api: 'openai-completions',
+  credential_id: '', api_key: '', auth_mode: 'key', context_window: '128000', max_output: '8192',
 };
 
 function modelFormState() {
@@ -734,42 +734,48 @@ function renderModels() {
               (model.auth_mode !== 'none' && !credential ? '<button class="btn ghost" style="margin-left:6px;padding:2px 8px" onclick="App.enableNoAuth(\'' + esc(model.id) + '\')">' +
                 (localEndpoint ? '本机端点，设为无需 Key' : '端点不校验 Key，设为无需 Key') + '</button>' : '') + '</div>' +
           '</div>' +
-          '<button class="btn" onclick="App.testSavedModel(\'' + esc(model.id) + '\', this)">测试连接</button>' +
-          '<button class="btn" onclick="App.editModel(\'' + esc(model.id) + '\')">编辑</button>' +
-          '<button class="btn ghost danger" onclick="App.deleteResource(\'models\',\'' + esc(model.id) + '\',\'' + esc(model.name) + '\')">删除</button>' +
-          (probe ? renderProbe(probe) : '') +
+          '<button class="btn" type="button" onclick="App.testSavedModel(\'' + esc(model.id) + '\', this)">测试连接</button>' +
+          '<button class="btn" type="button" onclick="App.editModel(\'' + esc(model.id) + '\')">编辑</button>' +
+          '<button class="btn ghost danger" type="button" onclick="App.deleteResource(\'models\',\'' + esc(model.id) + '\',\'' + esc(model.name) + '\')">删除</button>' +
+          '<div id="probe-' + esc(model.id) + '" style="width:100%">' + (probe ? renderProbe(probe) : '') + '</div>' +
         '</div>';
       }).join('')
     : '<div class="empty">还没有模型</div>';
 
   const noAuth = form.auth_mode === 'none';
-  return '<h1>模型</h1><p class="sub">选一个预设，填模型名和 API Key 就能用；Key 会自动加密保存并绑定到这个模型。测试连接只用当前填写的值真实请求一次上游。</p>' +
+  const editingModel = App.editingModelId ? models.find((item) => item.id === App.editingModelId) : null;
+  const savedCred = editingModel ? credentials.find((item) => item.id === editingModel.credential_id) : null;
+  const keyPlaceholder = savedCred
+    ? '已保存 ' + (savedCred.metadata?.hint || '') + '，留空沿用'
+    : 'sk-...';
+  const presetOption = (value, label) => option(value, label, form.preset === value);
+  return '<h1>模型</h1><p class="sub">选一个预设，填模型名和 API Key 就能用；Key 会自动加密保存并绑定到这个模型。测试连接会用当前填写的值真实请求一次上游。</p>' +
     '<div class="split">' +
       '<div class="card"><h2>' + (App.editingModelId ? '编辑模型' : '接入新模型') + '</h2>' +
-        '<form autocomplete="off" onsubmit="return false">' +
+        '<form autocomplete="off" onsubmit="App.saveModel(); return false">' +
         '<div style="position:absolute;left:-9999px;height:0;width:0;overflow:hidden" aria-hidden="true">' +
           '<input type="text" name="rtx_decoy_user" autocomplete="username" tabindex="-1" />' +
           '<input type="password" name="rtx_decoy_pass" autocomplete="new-password" tabindex="-1" />' +
         '</div>' +
         '<label class="field"><span>预设</span><select id="mdPreset" autocomplete="off" onchange="App.applyPreset(this.value)">' +
-          option('', '选择预设（自动填好 Base URL / 模型名）', true) + option('deepseek', 'DeepSeek 官方') +
-          option('openai', 'OpenAI 兼容') + option('anthropic', 'Anthropic Messages') +
-          option('responses', 'OpenAI Responses') + option('ollama', '本机 Ollama') +
-          option('custom', '自定义 / 中转站') +
+          presetOption('', '选择预设（自动填好 Base URL / 模型名）') + presetOption('deepseek', 'DeepSeek 官方') +
+          presetOption('openai', 'OpenAI 兼容') + presetOption('anthropic', 'Anthropic Messages') +
+          presetOption('responses', 'OpenAI Responses') + presetOption('ollama', '本机 Ollama') +
+          presetOption('custom', '自定义 / 中转站') +
         '</select><div class="help">切换预设会覆盖 Base URL、模型名与协议，之后可以再手动改。</div></label>' +
-        '<label class="field"><span>模型名</span><input id="mdModel" name="rtx_model_id" autocomplete="off" autocapitalize="none" spellcheck="false" value="' + esc(form.model) + '" placeholder="deepseek-chat" /></label>' +
-        '<label class="field"><span>Base URL</span><input id="mdBase" name="rtx_endpoint_url" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" value="' + esc(form.base_url) + '" placeholder="https://api.deepseek.com/v1" /></label>' +
-        '<label class="field"><span>API Key</span><input id="mdKey" name="rtx_provider_secret" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" placeholder="sk-..."' + (noAuth ? ' disabled' : '') + ' />' +
-          '<div class="help">加密保存在本机，不会回显；留空表示沿用已保存的 Key。协议：<span id="mdApiHint">' + esc(form.api) + '</span>（由预设决定）</div></label>' +
+        '<label class="field"><span>模型名</span><input id="mdModel" name="rtx_model_id" autocomplete="off" autocapitalize="none" spellcheck="false" value="' + esc(form.model) + '" placeholder="deepseek-chat" oninput="App.draftChanged()" /></label>' +
+        '<label class="field"><span>Base URL</span><input id="mdBase" name="rtx_endpoint_url" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" value="' + esc(form.base_url) + '" placeholder="https://api.deepseek.com/v1" oninput="App.draftChanged()" /></label>' +
+        '<label class="field"><span>API Key</span><input id="mdKey" name="rtx_provider_secret" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore="true" placeholder="' + esc(keyPlaceholder) + '" value="' + esc(form.api_key || '') + '"' + (noAuth ? ' disabled' : '') + ' oninput="App.draftChanged()" />' +
+          '<div class="help"><span id="mdKeyNote">加密保存在本机，不会回显；留空表示沿用已保存的 Key。</span> 协议：<span id="mdApiHint">' + esc(form.api) + '</span>（由预设决定）</div></label>' +
         '<label class="check"><input type="checkbox" id="mdNoAuth"' + (noAuth ? ' checked' : '') + ' onchange="App.toggleAuthFields()" /> 这个端点不需要 Key（本机 Ollama / vLLM 等）</label>' +
         '<input type="hidden" id="mdApi" value="' + esc(form.api) + '" />' +
         '<div class="row">' +
-          '<button class="btn" style="flex:1" onclick="App.testDraftModel(this)">测试连接</button>' +
-          '<button class="btn primary" style="flex:1" onclick="App.saveModel()">' + (App.editingModelId ? '保存修改' : '保存并使用') + '</button>' +
+          '<button class="btn primary" type="submit" style="flex:1">' + (App.editingModelId ? '保存修改' : '保存并使用') + '</button>' +
+          '<button class="btn" type="button" style="flex:1" onclick="App.testDraftModel(this)">测试连接</button>' +
         '</div>' +
-        (App.editingModelId ? '<button class="btn ghost" style="width:100%;margin-top:8px" onclick="App.cancelEditModel()">取消编辑</button>' : '') +
+        (App.editingModelId ? '<button class="btn ghost" type="button" style="width:100%;margin-top:8px" onclick="App.cancelEditModel()">取消编辑</button>' : '') +
         '</form>' +
-        (App.testing.draft ? renderProbe(App.testing.draft) : '') +
+        '<div id="probeSlot">' + (App.testing.draft ? renderProbe(App.testing.draft) : '') + '</div>' +
       '</div>' +
       '<div class="card"><h2>已接入模型</h2>' + list + '</div>' +
     '</div>';
@@ -803,15 +809,21 @@ function renderProbe(result) {
 App.applyPreset = function (key) {
   const preset = PRESETS[key];
   if (!preset) return;
+  const form = modelFormState();
+  form.preset = key;
   // Switching a preset overwrites the fields it owns instead of leaving a stale
   // mix (e.g. DeepSeek preset + an old Ollama base URL) behind.
+  form.base_url = preset.base;
+  form.api = preset.api;
+  form.model = preset.model;
+  form.auth_mode = preset.auth === 'none' ? 'none' : 'key';
   document.getElementById('mdBase').value = preset.base;
   document.getElementById('mdApi').value = preset.api;
   document.getElementById('mdModel').value = preset.model;
   const hint = document.getElementById('mdApiHint');
   if (hint) hint.textContent = preset.api;
   const noAuth = document.getElementById('mdNoAuth');
-  noAuth.checked = preset.auth === 'none';
+  noAuth.checked = form.auth_mode === 'none';
   App.toggleAuthFields();
   toast(preset.base
     ? '已按预设覆盖：Base URL ' + preset.base + ' · 模型 ' + preset.model + (preset.auth === 'none' ? ' · 无需 Key' : '')
@@ -822,16 +834,23 @@ App.applyPreset = function (key) {
 App.toggleAuthFields = function () {
   const noAuth = document.getElementById('mdNoAuth')?.checked;
   const key = document.getElementById('mdKey');
-  if (key) { key.disabled = Boolean(noAuth); if (noAuth) key.value = ''; }
+  const form = modelFormState();
+  form.auth_mode = noAuth ? 'none' : 'key';
+  if (key) {
+    key.disabled = Boolean(noAuth);
+    if (noAuth) { key.value = ''; form.api_key = ''; }
+  }
 };
 
-/** Read the form once so re-renders (after a probe) never wipe what was typed. */
+/** Read the form once so re-renders never wipe what was typed. */
 function captureModelForm() {
   const form = modelFormState();
   const read = (id) => document.getElementById(id)?.value ?? '';
+  form.preset = read('mdPreset');
   form.model = read('mdModel').trim();
   form.base_url = read('mdBase').trim();
   form.api = read('mdApi') || 'openai-completions';
+  form.api_key = read('mdKey');
   form.auth_mode = document.getElementById('mdNoAuth')?.checked ? 'none' : 'key';
   return form;
 }
@@ -854,12 +873,22 @@ function validateModelForm(form) {
   return null;
 }
 
+/** Any edit invalidates the previous probe result shown under the form. */
+App.draftChanged = function () {
+  const slot = document.getElementById('probeSlot');
+  if (slot && slot.innerHTML.trim()) {
+    slot.innerHTML = '<div class="muted small" style="margin-top:10px">配置已修改，重新点「测试连接」验证当前值。</div>';
+  }
+  App.testing.draft = null;
+};
+
 App.testDraftModel = async function (button) {
   const form = captureModelForm();
   const invalid = validateModelForm(form);
   if (invalid) { toast(invalid.message, 'err'); highlightField(invalid.field); return; }
-  const rawKey = document.getElementById('mdKey').value.trim();
+  const rawKey = form.api_key.trim();
   button.disabled = true;
+  const label = button.textContent;
   button.textContent = '测试中…';
   try {
     const result = await api('POST', '/v1/models/test', {
@@ -868,30 +897,45 @@ App.testDraftModel = async function (button) {
       auth_mode: form.auth_mode,
     });
     App.testing.draft = result;
+    // Patch only the probe box: re-rendering the page used to wipe the form and
+    // the API Key the user just typed.
+    const slot = document.getElementById('probeSlot');
+    if (slot) slot.innerHTML = renderProbe(result);
     if (result.saved_credential) {
-      await loadAll();
+      App.data.credentials = [...App.data.credentials, {
+        id: result.saved_credential.id,
+        name: result.saved_credential.name,
+        metadata: { source: 'model form', hint: result.target?.key_hint || '' },
+      }];
+      const note = document.getElementById('mdKeyNote');
+      if (note) note.textContent = '这个 Key 已验证并加密保存，保存模型时自动绑定。';
     }
-    renderPage();
     toast(result.ok
       ? '连接成功（' + result.latency_ms + 'ms）' + (result.saved_credential ? '，API Key 已加密保存' : '')
       : '连接失败：' + result.error.message, result.ok ? 'ok' : 'err');
   } catch (error) { fail(error); } finally {
     button.disabled = false;
-    button.textContent = '测试连接';
+    button.textContent = label || '测试连接';
   }
 };
 
 App.testSavedModel = async function (modelId, button) {
   button.disabled = true;
+  const label = button.textContent;
   button.textContent = '测试中…';
   try {
     const result = await api('POST', '/v1/models/' + modelId + '/test');
     App.testing[modelId] = result;
-    renderPage();
+    const slot = document.getElementById('probe-' + modelId);
+    if (slot) {
+      slot.innerHTML = renderProbe(result);
+    } else {
+      renderPage();
+    }
     toast(result.ok ? '连接成功（' + result.latency_ms + 'ms）' : '连接失败：' + result.error.message, result.ok ? 'ok' : 'err');
   } catch (error) { fail(error); } finally {
     button.disabled = false;
-    button.textContent = '测试连接';
+    button.textContent = label || '测试连接';
   }
 };
 
@@ -923,17 +967,20 @@ App.saveModel = async function () {
   if (rawKey) payload.api_key = rawKey;
   if (!editing) payload.name = form.model;
   try {
+    let savedModel = null;
     if (editing) {
       const updated = await api('PATCH', '/v1/models/' + editing, payload);
+      savedModel = updated;
       toast('已保存' + (updated.saved_credential ? '，API Key 已更新' : '') + '，新会话立即生效', 'ok');
       App.editingModelId = null;
     } else {
-      await api('POST', '/v1/models', payload);
+      savedModel = await api('POST', '/v1/models', payload);
       toast('模型已保存' + (rawKey ? '，API Key 已加密保存' : '') + '，可以直接聊天', 'ok');
     }
     App.modelForm = null;
     App.testing.draft = null;
     await loadAll();
+    if (savedModel?.id) App.chat.modelId = savedModel.id;
     renderPage();
   } catch (error) { fail(error); }
 };
@@ -943,13 +990,17 @@ App.editModel = function (modelId) {
   if (!model) return;
   App.editingModelId = modelId;
   App.modelForm = {
+    preset: '',
     model: model.model,
     base_url: model.base_url,
     api: model.api,
+    api_key: '',
     auth_mode: model.auth_mode === 'none' ? 'none' : 'key',
   };
   App.testing.draft = null;
   renderPage();
+  const preset = document.getElementById('mdPreset');
+  if (preset) preset.value = '';
 };
 
 App.cancelEditModel = function () {
