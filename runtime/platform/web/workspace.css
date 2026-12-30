@@ -1,0 +1,69 @@
+:root { --accent:#3656c9; --accent-soft:#e9edff; --bg:#f6f7fb; --text:#21283b; --muted:#646e84; --line:#e4e7ef }
+.topbar { height:56px; background:white; padding:0 22px }
+.brand .dot { background:var(--accent); box-shadow:0 0 0 4px var(--accent-soft) }
+.layout { height:calc(100dvh - 56px); min-height:0; grid-template-columns:235px minmax(0,1fr) }
+.sidebar { display:flex; flex-direction:column; gap:4px; padding:18px 14px; min-height:0; background:#f6f7fb; overflow:auto }
+.sidebar > button { width:100%; flex-shrink:0; margin:0; min-height:40px }
+.sidebar .new { margin-bottom:10px }
+.history { flex:1; min-height:110px; display:flex; flex-direction:column; margin:14px 0; gap:10px }
+.history input { font-size:13px; background:transparent; border-color:#dce0ea }
+#sessionList { overflow:auto }
+.session-item { background:none; text-align:left; width:100%; margin:2px 0 }
+.session-item span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; width:100% }
+.session-item small { color:var(--muted); font-size:11px }
+.main { min-width:0; overflow:auto; width:100%; margin:auto; height:100% }
+.main > .ghost { margin-bottom:16px }
+.chat-page { background:white; max-width:none; padding:0 5% }
+.welcome { text-align:center; margin:20vh auto }
+.welcome h1,.thread h1 { color:var(--text); font-size:clamp(22px,3vw,30px); margin-bottom:12px }
+.conversation { height:100%; display:flex; flex-direction:column; max-width:830px; margin:auto; padding:18px 0 26px }
+.conversation > header { justify-content:space-between; margin-bottom:15px; overflow-wrap:anywhere }
+.conversation select { width:auto; max-width:60%; font-weight:600; border-color:var(--line) }
+#chatActions:empty { display:none }
+.thread { flex:1; min-height:0; max-height:none; gap:22px }
+.thread .empty { margin:auto; padding-bottom:6vh }
+.msg.user { flex-direction:row-reverse }
+.msg .body { line-height:1.8; font-size:15px; border:0; padding:6px 10px; overflow-wrap:anywhere }
+.msg .who { margin-top:6px }
+.msg.assistant .who { background:var(--accent); color:white }
+.msg.assistant .body:empty:before { content:'正在回复…'; color:var(--muted) }
+.composer { display:block; padding:10px 14px; border-radius:20px; border:1px solid #dce1ef; box-shadow:0 5px 24px #2439770d }
+.composer:focus-within { border-color:#9aaeea }
+.composer textarea,.composer textarea:focus { resize:vertical; padding:8px; border:0; box-shadow:none; font-size:15px; line-height:1.55 }
+.composer .row { justify-content:space-between }
+.composer .primary { min-width:85px }
+.choices { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr)); gap:14px; margin-top:24px }
+.choices button { text-align:left; line-height:1.6 }
+.choices button:hover { border-color:var(--accent) }
+.profile { padding:12px 0; border-bottom:1px solid var(--line) }
+.profile b { flex:1; overflow-wrap:anywhere }
+.tool-overlay { position:fixed; inset:0; background:#19223b55; display:grid; place-items:center; z-index:80; padding:15px }
+.tool-overlay .modal { max-height:85dvh; overflow:auto }
+.tool-overlay fieldset { border:none; padding:0 0 20px }
+details { margin:14px 0 }
+summary { cursor:pointer; color:var(--accent) }
+.sidebar .mobile-history { display:none }
+@media(max-width:760px) {
+  .topbar { padding:0 10px; gap:5px }
+  .brand small,.brand .dot { display:none }
+  .brand { font-size:13px }
+  .layout { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) }
+  .sidebar { flex-direction:row; padding:6px; gap:0; border-right:0 }
+  .sidebar > button { width:auto; font-size:13px; padding:6px 9px; min-height:34px }
+  .sidebar .new { margin:0 }
+  .history { display:none }
+  .sidebar .mobile-history { display:block }
+  .sidebar > button { padding:6px; font-size:12px }
+  .main { padding:14px }
+  .chat-page { padding:0 12px }
+  .conversation { padding:10px 0 }
+  .conversation > header { margin-bottom:6px }
+  .conversation > header strong { max-width:50% }
+  .composer { padding:6px 8px }
+  .split { grid-template-columns:minmax(0,1fr) }
+}
+
+.msg .body { min-width:0 }
+.snippet { background:#182236; color:#eff3fd; border-radius:12px; padding:12px; margin:6px 0 }
+.snippet button { display:block; margin-left:auto; font-size:12px; padding:4px 9px }
+.snippet pre { overflow:auto; margin:0; font-size:13px; line-height:1.6 }

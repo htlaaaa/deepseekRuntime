@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { spawn } from 'node:child_process'
 import http from 'node:http'
 import path from 'node:path'
 import { readFileSync } from 'node:fs'
@@ -75,7 +77,10 @@ function loadConsole(config) {
     version: config.version,
   }
   const json = JSON.stringify(bootstrap).replace(/</g, '\\u003c')
-  return template.replace('<!--RUNTIME_BOOTSTRAP-->', `<script>window.__RUNTIME__=${json}</script>`)
+  return template
+    .replace('/* WORKSPACE_CSS */', () => readFileSync(path.join(HERE, 'web', 'workspace.css'), 'utf8'))
+    .replace('/* WORKSPACE_JS */', () => readFileSync(path.join(HERE, 'web', 'workspace.js'), 'utf8'))
+    .replace('<!--RUNTIME_BOOTSTRAP-->', `<script>window.__RUNTIME__=${json}</script>`)
 }
 
 /**
@@ -472,8 +477,15 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve
 
 if (isMain) {
   const config = loadConfig()
+  if (!config.token && process.env.PLATFORM_LOCAL_SESSION === '1') config.token = randomUUID()
   const platform = await createPlatform(config)
   platform.server.listen(config.port, config.bind, () => {
+    if (process.platform === 'win32' && process.env.RUNTIME_OPEN_BROWSER === '1') {
+      const url = 'http://127.0.0.1:' + platform.server.address().port + '/'
+      const opener = spawn('rundll32.exe', ['url.dll,FileProtocolHandler', url], { windowsHide: true, stdio: 'ignore' })
+      opener.on('error', () => console.error('Open ' + url + ' in your browser'))
+      opener.unref()
+    }
     console.error(`[platform] listening on http://${config.bind}:${config.port} (data=${config.dataDir})`)
   })
   const shutdown = async (signal) => {

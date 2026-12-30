@@ -961,7 +961,7 @@ try {
     const model = await httpJson('POST', '/v1/models', {
       body: {
         name: 'ref-model', model: 'mock-relay-model',
-        base_url: 'http://127.0.0.1:8010/v1', credential_id: state.modelCredential.json.id,
+        base_url: `http://127.0.0.1:${mockPort}/v1`, credential_id: state.modelCredential.json.id,
       },
     })
     assert(model.status === 201, `create ref model -> ${model.status}`)
@@ -994,7 +994,7 @@ try {
     const credential = await httpJson('POST', '/v1/credentials', { body: { name: 'ref-key', value: 'sk-ref-1234' } })
     assert(credential.status === 201, `create credential -> ${credential.status}`)
     const model = await httpJson('POST', '/v1/models', {
-      body: { name: 'ref-key-model', model: 'mock-relay-model', base_url: 'http://127.0.0.1:8010/v1', credential_id: credential.json.id },
+      body: { name: 'ref-key-model', model: 'mock-relay-model', base_url: `http://127.0.0.1:${mockPort}/v1`, credential_id: credential.json.id },
     })
     assert(model.status === 201, `create model -> ${model.status}`)
 
@@ -1043,7 +1043,7 @@ try {
 
       // 3. auth_mode none: no key required, nothing sent in Authorization.
       const noAuth = await httpJson('POST', '/v1/models', {
-        body: { name: 'local-no-auth', model: 'mock-relay-model', base_url: 'http://127.0.0.1:8010/v1', auth_mode: 'none' },
+        body: { name: 'local-no-auth', model: 'mock-relay-model', base_url: `http://127.0.0.1:${mockPort}/v1`, auth_mode: 'none' },
       })
       assert(noAuth.status === 201 && noAuth.json.auth_mode === 'none', `no-auth model -> ${noAuth.status} ${JSON.stringify(noAuth.json).slice(0, 200)}`)
       assert(!noAuth.json.credential_id, 'no-auth model should not bind a credential')
